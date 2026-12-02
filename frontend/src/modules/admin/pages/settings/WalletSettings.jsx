@@ -29,6 +29,30 @@ const AMOUNT_FIELDS = [
     placeholder: '100',
   },
   {
+    name: 'joining_bonus_bike',
+    label: 'Joining bonus: Bike driver',
+    help: 'Credited once to the wallet when admin approves a bike driver. Only paid while "Driver joining bonus" is on.',
+    placeholder: '100',
+  },
+  {
+    name: 'joining_bonus_auto',
+    label: 'Joining bonus: Auto driver',
+    help: 'Credited once when admin approves an auto driver.',
+    placeholder: '100',
+  },
+  {
+    name: 'joining_bonus_car',
+    label: 'Joining bonus: Car driver',
+    help: 'Credited once when admin approves a car driver.',
+    placeholder: '150',
+  },
+  {
+    name: 'joining_bonus_for_driver',
+    label: 'Joining bonus: other drivers',
+    help: 'Used when the driver\'s vehicle type has no amount above.',
+    placeholder: '50',
+  },
+  {
     name: 'owner_wallet_minimum_amount_to_get_an_order',
     label: 'Owner minimum balance to get orders',
     help: 'Kept here for owner wallet rules.',
@@ -37,6 +61,11 @@ const AMOUNT_FIELDS = [
 ];
 
 const SWITCH_FIELDS = [
+  {
+    name: 'enable_joining_bonus',
+    label: 'Driver joining bonus',
+    help: 'ON: a new driver gets the bonus in the wallet when admin approves. OFF: no bonus is given.',
+  },
   {
     name: 'show_wallet_feature_for_driver',
     label: 'Driver wallet enabled',
