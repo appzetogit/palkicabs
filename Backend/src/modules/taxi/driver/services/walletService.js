@@ -237,9 +237,13 @@ export const ensureDriverWalletCanAcceptRide = async (driverOrId, { session } = 
     });
     // A pass waives the minimum, so buying today's pass is the way back to
     // work - not a top-up of the minimum.
-    throw new ApiError(403, wallet.rules.isWalletEnabled
-      ? "Buy today's pass to go online and get rides."
-      : 'Driver wallet is disabled by admin.');
+    const passRequired = subscriptionSettings.mode === 'subscription_only'
+      || (subscriptionSettings.mode === 'both' && subscriptionSettings.waiveWalletMinimum);
+    throw new ApiError(403, !wallet.rules.isWalletEnabled
+      ? 'Driver wallet is disabled by admin.'
+      : passRequired
+        ? "Buy today's pass to go online and get rides."
+        : 'Add money to your wallet to go online and get rides.');
   }
 
   if (Number(driver?.wallet?.cashLimit) !== wallet.cashLimit || driver?.wallet?.isBlocked) {

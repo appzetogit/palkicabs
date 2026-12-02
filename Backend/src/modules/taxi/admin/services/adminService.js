@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { ApiError } from '../../../../utils/ApiError.js';
 import { uploadDataUrl } from '../../../../utils/fileUpload.js';
 import { env } from '../../../../config/env.js';
+import { invalidateCachedValue } from '../../../../utils/cache.js';
 import { createDefaultAdminState } from '../data/defaultAdminState.js';
 import { Admin } from '../models/Admin.js';
 import { User } from '../../user/models/User.js';
@@ -12742,6 +12743,7 @@ export const updateGeneralSettings = async (category, payload) => {
     appSettings[key] = { ...(appSettings[key] || {}), ...newValues };
     appSettings.markModified(key);
     await appSettings.save();
+    await invalidateCachedValue(`cache:settings:${key.replace('_setting', '')}`);
     return { settings: appSettings[key] };
   }
 
@@ -12753,6 +12755,8 @@ export const updateGeneralSettings = async (category, payload) => {
   bizSettings[bizKey] = { ...(bizSettings[bizKey] || {}), ...newValues };
   bizSettings.markModified(bizKey);
   await bizSettings.save();
+  // Settings are cached for 30s; drop the key so the change is live at once.
+  await invalidateCachedValue(`cache:settings:${bizKey}`);
   return { settings: bizSettings[bizKey] };
 };
 
