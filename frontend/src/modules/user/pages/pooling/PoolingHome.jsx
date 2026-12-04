@@ -151,9 +151,14 @@ const PoolingHome = () => {
           >
             <ArrowLeft size={20} />
           </button>
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/10 backdrop-blur-md border border-white/10">
-            <Users size={18} className="text-indigo-200" />
-          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/taxi/user/pooling/offer')}
+            className="flex items-center gap-1.5 rounded-2xl bg-indigo-500 px-4 py-2.5 text-xs font-black text-white shadow-lg shadow-indigo-500/30 transition hover:bg-indigo-400 active:scale-95"
+          >
+            <Users size={15} />
+            Offer a Ride
+          </button>
         </div>
 
         <div className="relative z-10 flex items-end justify-between">

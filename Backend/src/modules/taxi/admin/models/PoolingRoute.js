@@ -196,6 +196,29 @@ const poolingRouteSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    createdByRole: {
+      type: String,
+      enum: ['admin', 'driver', 'user'],
+      default: 'admin',
+      index: true,
+    },
+    createdByUserId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'TaxiUser',
+      default: null,
+      index: true,
+    },
+    createdByDriverId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'TaxiDriver',
+      default: null,
+      index: true,
+    },
+    offerDate: {
+      type: String,
+      default: '',
+      trim: true,
+    },
   },
   { timestamps: true },
 );

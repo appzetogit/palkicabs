@@ -486,7 +486,20 @@ export const getPoolingDriverTrips = () => api.get("/drivers/pooling/trips", wit
 export const startPoolingDriverTrip = (payload) => api.post("/drivers/pooling/trips/start", payload, withDriverAuth());
 export const completePoolingDriverTrip = (payload) => api.post("/drivers/pooling/trips/complete", payload, withDriverAuth());
 export const boardPoolingPassenger = (bookingId, otp) => api.post(`/drivers/pooling/bookings/${bookingId}/board`, { otp }, withDriverAuth());
+export const acceptPoolingBooking = (bookingId) => api.post(`/drivers/pooling/bookings/${bookingId}/accept`, {}, withDriverAuth());
+export const rejectPoolingBooking = (bookingId, reason = '') => api.post(`/drivers/pooling/bookings/${bookingId}/reject`, { reason }, withDriverAuth());
 export const getPoolingDriverEarnings = () => api.get("/drivers/pooling/earnings", withDriverAuth());
+
+export const getMyPoolingProfile = () => api.get("/drivers/pooling/my-vehicle", withDriverAuth());
+
+export const enableDriverPooling = (payload = {}) =>
+  api.post("/drivers/pooling/enable", payload, withDriverAuth());
+
+export const createDriverPoolingOffer = (payload) =>
+  api.post("/drivers/pooling/offers", payload, withDriverAuth());
+
+export const toggleDriverPoolingOfferStatus = (routeId, status) =>
+  api.patch(`/drivers/pooling/offers/${routeId}/status`, { status }, withDriverAuth());
 
 export const getDriverRideHistory = (params = {}) =>
   api.get("/rides", withDriverAuth({ params }));

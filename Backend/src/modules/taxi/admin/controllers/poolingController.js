@@ -2,6 +2,8 @@ import { PoolingVehicle } from '../models/PoolingVehicle.js';
 import { PoolingBooking } from '../models/PoolingBooking.js';
 import { PoolingRoute } from '../models/PoolingRoute.js';
 import { PoolingSeatReservation } from '../models/PoolingSeatReservation.js';
+import { User } from '../../user/models/User.js';
+import { Driver } from '../../driver/models/Driver.js';
 import { ApiError } from '../../../../utils/ApiError.js';
 import { asyncHandler } from '../../../../utils/asyncHandler.js';
 import { uploadDataUrl } from '../../../../utils/fileUpload.js';
@@ -121,8 +123,42 @@ export const getPoolingVehicles = asyncHandler(async (req, res) => {
     ];
   }
 
-  const vehicles = await PoolingVehicle.find(query).sort({ createdAt: -1 });
-  return ok(res, vehicles.map(serializePoolingVehicle), 'Pooling vehicles fetched successfully');
+  const vehicles = await PoolingVehicle.find(query).sort({ createdAt: -1 }).lean();
+
+  const userIds = [...new Set(vehicles.map((v) => v.userId).filter(Boolean).map(String))];
+  const driverIds = [...new Set(vehicles.map((v) => v.driverId).filter(Boolean).map(String))];
+  const [activeUsers, activeDrivers] = await Promise.all([
+    userIds.length
+      ? User.find({ _id: { $in: userIds }, deletedAt: null, active: { $ne: false }, isActive: { $ne: false } }).select('_id').lean()
+      : [],
+    driverIds.length
+      ? Driver.find({ _id: { $in: driverIds }, deletedAt: null }).select('_id').lean()
+      : [],
+  ]);
+  const activeUserSet = new Set(activeUsers.map((u) => String(u._id)));
+  const activeDriverSet = new Set(activeDrivers.map((d) => String(d._id)));
+
+  const orphanVehicleIds = [];
+  const visibleVehicles = vehicles.filter((v) => {
+    if (v.userId && !activeUserSet.has(String(v.userId))) {
+      orphanVehicleIds.push(v._id);
+      return false;
+    }
+    if (v.driverId && !activeDriverSet.has(String(v.driverId))) {
+      orphanVehicleIds.push(v._id);
+      return false;
+    }
+    return true;
+  });
+
+  if (orphanVehicleIds.length) {
+    await PoolingVehicle.updateMany(
+      { _id: { $in: orphanVehicleIds }, status: { $ne: 'inactive' } },
+      { $set: { status: 'inactive', approve: false, poolingEnabled: false } },
+    ).catch(() => {});
+  }
+
+  return ok(res, visibleVehicles.map(serializePoolingVehicle), 'Pooling vehicles fetched successfully');
 });
 
 export const createPoolingVehicle = asyncHandler(async (req, res) => {

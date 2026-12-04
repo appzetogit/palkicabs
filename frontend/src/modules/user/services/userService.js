@@ -109,4 +109,44 @@ export const userService = {
     const response = await api.get('/users/pooling/bookings');
     return response;
   },
+
+  createPoolingOffer: async (payload) => {
+    const response = await api.post('/users/pooling/offers', payload);
+    return response;
+  },
+
+  getMyPoolingOffers: async () => {
+    const response = await api.get('/users/pooling/offers');
+    return response;
+  },
+
+  cancelMyPoolingOffer: async (routeId) => {
+    const response = await api.patch(`/users/pooling/offers/${routeId}/cancel`);
+    return response;
+  },
+
+  startMyPoolingOfferTrip: async (payload) => {
+    const response = await api.post('/users/pooling/offers/trips/start', payload);
+    return response;
+  },
+
+  boardMyPoolingOfferPassenger: async (bookingId, otp) => {
+    const response = await api.post(`/users/pooling/offers/bookings/${bookingId}/board`, { otp });
+    return response;
+  },
+
+  acceptMyPoolingOfferBooking: async (bookingId) => {
+    const response = await api.post(`/users/pooling/offers/bookings/${bookingId}/accept`);
+    return response;
+  },
+
+  rejectMyPoolingOfferBooking: async (bookingId, reason = '') => {
+    const response = await api.post(`/users/pooling/offers/bookings/${bookingId}/reject`, { reason });
+    return response;
+  },
+
+  completeMyPoolingOfferTrip: async (payload) => {
+    const response = await api.post('/users/pooling/offers/trips/complete', payload);
+    return response;
+  },
 };

@@ -239,14 +239,14 @@ const normalizeFleetVehicleDocumentValue = (value) => {
 
   const previewUrl = String(
     value.previewUrl ||
-      value.secureUrl ||
-      value.url ||
-      value.imageUrl ||
-      value.image ||
-      value.fileUrl ||
-      value.document ||
-      value.file ||
-      "",
+    value.secureUrl ||
+    value.url ||
+    value.imageUrl ||
+    value.image ||
+    value.fileUrl ||
+    value.document ||
+    value.file ||
+    "",
   ).trim();
 
   if (!previewUrl) {
@@ -582,20 +582,20 @@ const serializeBusLiveTracking = (liveTracking = {}) => {
   const serializePoint = (point) =>
     point && Number.isFinite(Number(point.lat)) && Number.isFinite(Number(point.lng))
       ? {
-          lat: Number(point.lat),
-          lng: Number(point.lng),
-          recordedAt: point.recordedAt || null,
-          accuracyMeters:
-            point.accuracyMeters === null || point.accuracyMeters === undefined
-              ? null
-              : Number(point.accuracyMeters),
-          heading:
-            point.heading === null || point.heading === undefined ? null : Number(point.heading),
-          speedKmph:
-            point.speedKmph === null || point.speedKmph === undefined
-              ? null
-              : Number(point.speedKmph),
-        }
+        lat: Number(point.lat),
+        lng: Number(point.lng),
+        recordedAt: point.recordedAt || null,
+        accuracyMeters:
+          point.accuracyMeters === null || point.accuracyMeters === undefined
+            ? null
+            : Number(point.accuracyMeters),
+        heading:
+          point.heading === null || point.heading === undefined ? null : Number(point.heading),
+        speedKmph:
+          point.speedKmph === null || point.speedKmph === undefined
+            ? null
+            : Number(point.speedKmph),
+      }
       : null;
 
   return {
@@ -736,23 +736,23 @@ const serializeOwnerBusBooking = (booking = {}) => {
     routeSnapshot: booking.routeSnapshot || {},
     user: booking.userId
       ? {
-          id: String(booking.userId?._id || booking.userId),
-          name: booking.userId?.name || "",
-          phone: booking.userId?.phone || "",
-          email: booking.userId?.email || "",
-        }
+        id: String(booking.userId?._id || booking.userId),
+        name: booking.userId?.name || "",
+        phone: booking.userId?.phone || "",
+        email: booking.userId?.email || "",
+      }
       : null,
     busService: booking.busServiceId
       ? {
-          id: String(booking.busServiceId?._id || booking.busServiceId),
-          busName: booking.busServiceId?.busName || booking.routeSnapshot?.busName || "",
-          operatorName: booking.busServiceId?.operatorName || booking.routeSnapshot?.operatorName || "",
-          serviceNumber: booking.busServiceId?.serviceNumber || "",
-          coachType: booking.busServiceId?.coachType || booking.routeSnapshot?.coachType || "",
-          busCategory: booking.busServiceId?.busCategory || booking.routeSnapshot?.busCategory || "",
-          status: booking.busServiceId?.status || "draft",
-          route: booking.busServiceId?.route || null,
-        }
+        id: String(booking.busServiceId?._id || booking.busServiceId),
+        busName: booking.busServiceId?.busName || booking.routeSnapshot?.busName || "",
+        operatorName: booking.busServiceId?.operatorName || booking.routeSnapshot?.operatorName || "",
+        serviceNumber: booking.busServiceId?.serviceNumber || "",
+        coachType: booking.busServiceId?.coachType || booking.routeSnapshot?.coachType || "",
+        busCategory: booking.busServiceId?.busCategory || booking.routeSnapshot?.busCategory || "",
+        status: booking.busServiceId?.status || "draft",
+        route: booking.busServiceId?.route || null,
+      }
       : null,
     seatSummary: {
       total: originalSeatIds.length,
@@ -1107,16 +1107,16 @@ const serializeBusDriverProfile = async (busDriver) => {
 
   const upcomingBookingsCount = assignedBusServiceId
     ? await BusBooking.countDocuments({
-        busServiceId: assignedBusServiceId,
-        status: { $in: ["pending", "confirmed"] },
-      })
+      busServiceId: assignedBusServiceId,
+      status: { $in: ["pending", "confirmed"] },
+    })
     : 0;
 
   const recentBookings = assignedBusServiceId
     ? await BusBooking.find({ busServiceId: assignedBusServiceId })
-        .sort({ createdAt: -1 })
-        .limit(10)
-        .lean()
+      .sort({ createdAt: -1 })
+      .limit(10)
+      .lean()
     : [];
 
   return {
@@ -1131,24 +1131,24 @@ const serializeBusDriverProfile = async (busDriver) => {
     assignedBusServiceId,
     busService: busService
       ? {
-          id: String(busService._id),
-          operatorName: busService.operatorName || "",
-          busName: busService.busName || "",
-          serviceNumber: busService.serviceNumber || "",
-          registrationNumber: busService.registrationNumber || "",
-          coachType: busService.coachType || "",
-          busCategory: busService.busCategory || "",
-          seatPrice: Number(busService.seatPrice || 0),
-          fareCurrency: busService.fareCurrency || "INR",
-          driverName: busService.driverName || "",
-          driverPhone: busService.driverPhone || "",
-          route: busService.route || {},
-          schedules: Array.isArray(busService.schedules) ? busService.schedules : [],
-          amenities: Array.isArray(busService.amenities) ? busService.amenities : [],
-          liveTracking: serializeBusLiveTracking(busService.liveTracking || {}),
-          capacity: Number(busService.capacity || 0),
-          status: busService.status || "draft",
-        }
+        id: String(busService._id),
+        operatorName: busService.operatorName || "",
+        busName: busService.busName || "",
+        serviceNumber: busService.serviceNumber || "",
+        registrationNumber: busService.registrationNumber || "",
+        coachType: busService.coachType || "",
+        busCategory: busService.busCategory || "",
+        seatPrice: Number(busService.seatPrice || 0),
+        fareCurrency: busService.fareCurrency || "INR",
+        driverName: busService.driverName || "",
+        driverPhone: busService.driverPhone || "",
+        route: busService.route || {},
+        schedules: Array.isArray(busService.schedules) ? busService.schedules : [],
+        amenities: Array.isArray(busService.amenities) ? busService.amenities : [],
+        liveTracking: serializeBusLiveTracking(busService.liveTracking || {}),
+        capacity: Number(busService.capacity || 0),
+        status: busService.status || "draft",
+      }
       : null,
     metrics: {
       upcomingBookings: upcomingBookingsCount,
@@ -1503,8 +1503,8 @@ const razorpayRequest = async ({ method, path, body }) => {
     throw new ApiError(
       response.status || 502,
       payload?.error?.description ||
-        payload?.error?.message ||
-        "Razorpay QR request failed",
+      payload?.error?.message ||
+      "Razorpay QR request failed",
       {
         provider: "razorpay",
         path,
@@ -1614,10 +1614,10 @@ const refreshDriverPaymentCollection = async (ride) => {
   });
   const receivedAmount = Number(
     providerPayload?.amount_paid ||
-      providerPayload?.amount_paid_total ||
-      providerPayload?.payments_amount_received ||
-      providerPayload?.amount_received ||
-      0,
+    providerPayload?.amount_paid_total ||
+    providerPayload?.payments_amount_received ||
+    providerPayload?.amount_received ||
+    0,
   );
   const expectedAmount = Number(collection.amount || 0) * 100;
   const isProviderAmountPaid = expectedAmount > 0 && receivedAmount >= expectedAmount;
@@ -1800,9 +1800,9 @@ const serializeServiceCenterProfile = (center = {}) => ({
   location:
     Number.isFinite(Number(center.longitude)) && Number.isFinite(Number(center.latitude))
       ? {
-          type: "Point",
-          coordinates: [Number(center.longitude), Number(center.latitude)],
-        }
+        type: "Point",
+        coordinates: [Number(center.longitude), Number(center.latitude)],
+      }
       : null,
   zoneId: center.zone_id?._id || center.zone_id || null,
   documents: {},
@@ -1814,16 +1814,16 @@ const serializeServiceCenterProfile = (center = {}) => ({
   longitude: Number(center.longitude ?? 0),
   zone: center.zone_id
     ? {
-        id: center.zone_id._id || center.zone_id,
-        name: center.zone_id.name || "",
-      }
+      id: center.zone_id._id || center.zone_id,
+      name: center.zone_id.name || "",
+    }
     : null,
   serviceLocation: center.service_location_id
     ? {
-        id: center.service_location_id._id || center.service_location_id,
-        name: center.service_location_id.service_location_name || center.service_location_id.name || "",
-        country: center.service_location_id.country || "",
-      }
+      id: center.service_location_id._id || center.service_location_id,
+      name: center.service_location_id.service_location_name || center.service_location_id.name || "",
+      country: center.service_location_id.country || "",
+    }
     : null,
   onboarding: {
     role: "service_center",
@@ -1871,16 +1871,16 @@ const serializeServiceCenterStaffProfile = (staff = {}, center = null) => ({
   longitude: Number(center?.longitude ?? 0),
   zone: center?.zone_id
     ? {
-        id: center.zone_id._id || center.zone_id,
-        name: center.zone_id.name || "",
-      }
+      id: center.zone_id._id || center.zone_id,
+      name: center.zone_id.name || "",
+    }
     : null,
   serviceLocation: center?.service_location_id
     ? {
-        id: center.service_location_id._id || center.service_location_id,
-        name: center.service_location_id.service_location_name || center.service_location_id.name || "",
-        country: center.service_location_id.country || "",
-      }
+      id: center.service_location_id._id || center.service_location_id,
+      name: center.service_location_id.service_location_name || center.service_location_id.name || "",
+      country: center.service_location_id.country || "",
+    }
     : null,
   serviceCenterId: center?._id ? String(center._id) : "",
   onboarding: {
@@ -1953,19 +1953,19 @@ const serializePoolingDriverBooking = (booking = {}) => ({
   updatedAt: booking.updatedAt || null,
   user: booking.user
     ? {
-        id: String(booking.user._id || booking.user),
-        name: String(booking.user.name || ""),
-        phone: String(booking.user.phone || ""),
-        email: String(booking.user.email || ""),
-      }
+      id: String(booking.user._id || booking.user),
+      name: String(booking.user.name || ""),
+      phone: String(booking.user.phone || ""),
+      email: String(booking.user.email || ""),
+    }
     : null,
   route: booking.route
     ? {
-        id: String(booking.route._id || booking.route),
-        routeName: String(booking.route.routeName || ""),
-        originLabel: String(booking.route.originLabel || ""),
-        destinationLabel: String(booking.route.destinationLabel || ""),
-      }
+      id: String(booking.route._id || booking.route),
+      routeName: String(booking.route.routeName || ""),
+      originLabel: String(booking.route.originLabel || ""),
+      destinationLabel: String(booking.route.destinationLabel || ""),
+    }
     : null,
 });
 
@@ -1983,9 +1983,9 @@ const serializeServiceCenterStaff = (staff = {}, bookingCount = 0) => ({
       : [],
     updatedAt: Array.isArray(staff.biometrics) && staff.biometrics.length > 0
       ? staff.biometrics.reduce((latest, item) => {
-          const candidate = item?.lastUpdated ? new Date(item.lastUpdated) : null;
-          return !latest || (candidate && candidate > latest) ? candidate : latest;
-        }, null)
+        const candidate = item?.lastUpdated ? new Date(item.lastUpdated) : null;
+        return !latest || (candidate && candidate > latest) ? candidate : latest;
+      }, null)
       : null,
   },
   bookingCount: Number(bookingCount || 0),
@@ -2487,12 +2487,12 @@ const serializeServiceCenterBooking = (item = {}, biometricProfile = null) => ({
     returnNotes: item.rentalInspection?.returnNotes || "",
     pickupMeterReading:
       item.rentalInspection?.pickupMeterReading === null ||
-      item.rentalInspection?.pickupMeterReading === undefined
+        item.rentalInspection?.pickupMeterReading === undefined
         ? null
         : Number(item.rentalInspection.pickupMeterReading),
     returnMeterReading:
       item.rentalInspection?.returnMeterReading === null ||
-      item.rentalInspection?.returnMeterReading === undefined
+        item.rentalInspection?.returnMeterReading === undefined
         ? null
         : Number(item.rentalInspection.returnMeterReading),
     pickupFuelLevel: item.rentalInspection?.pickupFuelLevel || "",
@@ -2505,13 +2505,13 @@ const serializeServiceCenterBooking = (item = {}, biometricProfile = null) => ({
       : [],
     beforeConditionImageDetails: Array.isArray(item.rentalInspection?.beforeConditionImageDetails)
       ? item.rentalInspection.beforeConditionImageDetails
-          .map((detail) => serializeInspectionPhotoMetadata(detail))
-          .filter((detail) => detail.imageUrl)
+        .map((detail) => serializeInspectionPhotoMetadata(detail))
+        .filter((detail) => detail.imageUrl)
       : [],
     afterConditionImageDetails: Array.isArray(item.rentalInspection?.afterConditionImageDetails)
       ? item.rentalInspection.afterConditionImageDetails
-          .map((detail) => serializeInspectionPhotoMetadata(detail))
-          .filter((detail) => detail.imageUrl)
+        .map((detail) => serializeInspectionPhotoMetadata(detail))
+        .filter((detail) => detail.imageUrl)
       : [],
   },
   serviceCenterNote: item.serviceCenterNote || "",
@@ -2519,31 +2519,31 @@ const serializeServiceCenterBooking = (item = {}, biometricProfile = null) => ({
   biometrics: biometricProfile
     ? serializeBiometricProfile(biometricProfile)
     : {
-        id: "",
-        status: "not_started",
-        consentAccepted: false,
-        consentAcceptedAt: null,
-        consentNotes: "",
-        enrollmentMode: "optional",
-        requiredFingerCount: 0,
-        enrolledFingerCount: 0,
-        enrolledFingerCodes: [],
-        thumbParticipantCount: 0,
-        thumbCaptureCount: 0,
-        notes: "",
-        verificationSummary: {
-          lastVerifiedAt: null,
-          lastVerificationStatus: "",
-          lastVerifiedFingerCode: "",
-          lastMatchScore: null,
-        },
-        updatedAt: null,
-        createdAt: null,
-        thumbParticipants: [],
-        thumbCaptures: [],
-        fingers: [],
-        auditLogs: [],
+      id: "",
+      status: "not_started",
+      consentAccepted: false,
+      consentAcceptedAt: null,
+      consentNotes: "",
+      enrollmentMode: "optional",
+      requiredFingerCount: 0,
+      enrolledFingerCount: 0,
+      enrolledFingerCodes: [],
+      thumbParticipantCount: 0,
+      thumbCaptureCount: 0,
+      notes: "",
+      verificationSummary: {
+        lastVerifiedAt: null,
+        lastVerificationStatus: "",
+        lastVerifiedFingerCode: "",
+        lastMatchScore: null,
       },
+      updatedAt: null,
+      createdAt: null,
+      thumbParticipants: [],
+      thumbCaptures: [],
+      fingers: [],
+      auditLogs: [],
+    },
   assignedAt: item.assignedAt || null,
   completedAt: item.completedAt || null,
   createdAt: item.createdAt || null,
@@ -2697,11 +2697,11 @@ const serializeDriverScheduledRide = (ride = {}, currentDriverId = "") => ({
   transportType: ride.transport_type || "taxi",
   user: ride.userId
     ? {
-        id: String(ride.userId._id || ""),
-        name: ride.userId.name || "Customer",
-        phone: ride.userId.phone || "",
-        countryCode: ride.userId.countryCode || "",
-      }
+      id: String(ride.userId._id || ""),
+      name: ride.userId.name || "Customer",
+      phone: ride.userId.phone || "",
+      countryCode: ride.userId.countryCode || "",
+    }
     : null,
   createdAt: ride.createdAt || null,
   updatedAt: ride.updatedAt || null,
@@ -2831,11 +2831,11 @@ export const goOnline = async (req, res) => {
     hasTodaySelfie && !String(selfieImageUrl || "").trim()
       ? existingDriver.onlineSelfie
       : {
-          imageUrl: String(selfieImageUrl || "").trim(),
-          capturedAt: new Date(),
-          uploadedAt: new Date(),
-          forDate: todayKey,
-        };
+        imageUrl: String(selfieImageUrl || "").trim(),
+        capturedAt: new Date(),
+        uploadedAt: new Date(),
+        forDate: todayKey,
+      };
 
   const driver = await Driver.findByIdAndUpdate(
     req.auth.sub,
@@ -3001,12 +3001,12 @@ export const getCurrentDriver = async (req, res) => {
       zoneId: driver.zoneId?._id || driver.zoneId || null,
       zone: driver.zoneId
         ? {
-            id: String(driver.zoneId._id || driver.zoneId),
-            name: driver.zoneId.name || "",
-            service_location_id: driver.zoneId.service_location_id
-              ? String(driver.zoneId.service_location_id)
-              : "",
-          }
+          id: String(driver.zoneId._id || driver.zoneId),
+          name: driver.zoneId.name || "",
+          service_location_id: driver.zoneId.service_location_id
+            ? String(driver.zoneId.service_location_id)
+            : "",
+        }
         : null,
       routeBooking: serializeDriverRouteBooking(driver.routeBooking),
       documents: driver.documents || {},
@@ -3020,11 +3020,30 @@ export const getCurrentDriver = async (req, res) => {
 };
 
 export const getPoolingDriverBookings = async (req, res) => {
-  if (String(req.auth?.role || "").toLowerCase() !== "pooling_driver") {
+  const role = String(req.auth?.role || "").toLowerCase();
+  let vehicleId = null;
+
+  if (role === "pooling_driver") {
+    vehicleId = req.auth.sub;
+  } else if (role === "driver") {
+    const driver = await Driver.findById(req.auth.sub).lean();
+    if (!driver) {
+      throw new ApiError(404, "Driver not found");
+    }
+    const clauses = [{ driverId: driver._id }];
+    if (driver.phone) {
+      clauses.push({ driverPhone: String(driver.phone).trim(), userId: null });
+    }
+    const pv = await PoolingVehicle.findOne({ $or: clauses }).select("_id").lean();
+    if (!pv) {
+      return res.json({ success: true, data: [] });
+    }
+    vehicleId = pv._id;
+  } else {
     throw new ApiError(403, "Pooling driver access is required");
   }
 
-  const bookings = await PoolingBooking.find({ vehicle: req.auth.sub })
+  const bookings = await PoolingBooking.find({ vehicle: vehicleId })
     .populate("user", "name phone email")
     .populate("route", "routeName originLabel destinationLabel")
     .sort({ travelDate: -1, createdAt: -1 })
@@ -4911,8 +4930,8 @@ export const getServiceCenterBookings = async (req, res) => {
 
   const staffItems = access.canManageStaff
     ? await ServiceCenterStaff.find({ serviceCenterId: center._id, active: true, status: "active" })
-        .sort({ name: 1 })
-        .lean()
+      .sort({ name: 1 })
+      .lean()
     : [];
   const biometricProfiles = await CustomerBiometricProfile.find({
     bookingId: {
@@ -5633,8 +5652,8 @@ export const updateServiceCenterBooking = async (req, res) => {
       booking.rentalInspection = booking.rentalInspection || {};
       booking.rentalInspection.beforeConditionImageDetails = Array.isArray(inspection.beforeConditionImageDetails)
         ? inspection.beforeConditionImageDetails
-            .map((item) => normalizeInspectionPhotoMetadataInput(item))
-            .filter((item) => item.imageUrl)
+          .map((item) => normalizeInspectionPhotoMetadataInput(item))
+          .filter((item) => item.imageUrl)
         : [];
 
       booking.rentalInspection.beforeConditionImages = booking.rentalInspection.beforeConditionImageDetails.map(
@@ -5646,8 +5665,8 @@ export const updateServiceCenterBooking = async (req, res) => {
       booking.rentalInspection = booking.rentalInspection || {};
       booking.rentalInspection.afterConditionImageDetails = Array.isArray(inspection.afterConditionImageDetails)
         ? inspection.afterConditionImageDetails
-            .map((item) => normalizeInspectionPhotoMetadataInput(item))
-            .filter((item) => item.imageUrl)
+          .map((item) => normalizeInspectionPhotoMetadataInput(item))
+          .filter((item) => item.imageUrl)
         : [];
 
       booking.rentalInspection.afterConditionImages = booking.rentalInspection.afterConditionImageDetails.map(
@@ -5942,30 +5961,30 @@ const createManualBusReservation = async ({ busService, body, bookedBy, rejectDe
     },
     payment: hold
       ? {
-          provider: VENDOR_WALLET_PROVIDER,
-          orderId: "",
-          paymentId: "",
-          signature: "",
-          status: "awaiting_payment",
-          paidAt: null,
-        }
+        provider: VENDOR_WALLET_PROVIDER,
+        orderId: "",
+        paymentId: "",
+        signature: "",
+        status: "awaiting_payment",
+        paidAt: null,
+      }
       : {
-          provider: "manual",
-          orderId: "",
-          paymentId: "",
-          signature: "",
-          status: "manual_reserved",
-          paidAt: new Date(),
-        },
+        provider: "manual",
+        orderId: "",
+        paymentId: "",
+        signature: "",
+        status: "manual_reserved",
+        paidAt: new Date(),
+      },
     notes,
     ...(COUNTER_PAYMENT_METHODS.includes(toCleanString(body?.collection).toLowerCase())
       ? {
-          counterPayment: {
-            method: toCleanString(body.collection).toLowerCase(),
-            updatedAt: new Date(),
-            updatedBy: `${bookedBy.bookingSource}:${String(bookedBy.userId || "")}`,
-          },
-        }
+        counterPayment: {
+          method: toCleanString(body.collection).toLowerCase(),
+          updatedAt: new Date(),
+          updatedBy: `${bookedBy.bookingSource}:${String(bookedBy.userId || "")}`,
+        },
+      }
       : {}),
   });
 
@@ -6079,28 +6098,28 @@ export const startBusDriverLiveTrip = async (req, res) => {
     existingLiveTracking.currentLocation ||
     (busService.route?.originCoords?.lat !== null && busService.route?.originCoords?.lng !== null
       ? {
-          lat: Number(busService.route.originCoords.lat),
-          lng: Number(busService.route.originCoords.lng),
-          recordedAt: now,
-          accuracyMeters: null,
-          heading: null,
-          speedKmph: null,
-        }
+        lat: Number(busService.route.originCoords.lat),
+        lng: Number(busService.route.originCoords.lng),
+        recordedAt: now,
+        accuracyMeters: null,
+        heading: null,
+        speedKmph: null,
+      }
       : null);
 
   busService.liveTracking = {
     status:
       status === "paused" &&
-      existingLiveTracking.scheduleId === scheduleId &&
-      existingLiveTracking.travelDate === travelDate
+        existingLiveTracking.scheduleId === scheduleId &&
+        existingLiveTracking.travelDate === travelDate
         ? "in_progress"
         : "in_progress",
     scheduleId,
     travelDate,
     startedAt:
       existingLiveTracking.scheduleId === scheduleId &&
-      existingLiveTracking.travelDate === travelDate &&
-      existingLiveTracking.startedAt
+        existingLiveTracking.travelDate === travelDate &&
+        existingLiveTracking.startedAt
         ? existingLiveTracking.startedAt
         : now,
     endedAt: null,
@@ -6108,17 +6127,17 @@ export const startBusDriverLiveTrip = async (req, res) => {
     currentLocation: nextCurrentLocation,
     recentPath: nextCurrentLocation
       ? trimBusLiveTrail([
-          ...(existingLiveTracking.scheduleId === scheduleId &&
+        ...(existingLiveTracking.scheduleId === scheduleId &&
           existingLiveTracking.travelDate === travelDate &&
           status === "paused"
-            ? existingLiveTracking.recentPath
-            : []),
-          nextCurrentLocation,
-        ])
+          ? existingLiveTracking.recentPath
+          : []),
+        nextCurrentLocation,
+      ])
       : [],
     totalDistanceKm:
       existingLiveTracking.scheduleId === scheduleId &&
-      existingLiveTracking.travelDate === travelDate
+        existingLiveTracking.travelDate === travelDate
         ? Number(existingLiveTracking.totalDistanceKm || 0)
         : 0,
   };
@@ -6828,8 +6847,8 @@ const fetchRazorpay = async ({ method, path, body, keyId, keySecret }) => {
     throw new ApiError(
       response.status || 502,
       payload?.error?.description ||
-        payload?.error?.message ||
-        "Razorpay request failed",
+      payload?.error?.message ||
+      "Razorpay request failed",
     );
   }
 
@@ -7838,12 +7857,12 @@ export const getDriverDocumentTemplates = async (_req, res) => {
     requestedRole === "owner-vehicle";
   const results = isFleetRequest
     ? await listDriverNeededDocuments({
-        activeOnly: true,
-        includeFields: true,
-      })
+      activeOnly: true,
+      includeFields: true,
+    })
     : isOwnerRequest
-    ? await listOwnerNeededDocuments()
-    : await listDriverNeededDocuments({
+      ? await listOwnerNeededDocuments()
+      : await listDriverNeededDocuments({
         activeOnly: true,
         includeFields: true,
       });
@@ -7856,36 +7875,36 @@ export const getDriverDocumentTemplates = async (_req, res) => {
         fields:
           item.image_type === "front_back"
             ? [
-                {
-                  key: `${String(item.name || "owner_document").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "owner_document"}_${String(item._id || "").replace(/[^a-zA-Z0-9]/g, "")}_front`,
-                  label: `${item.name} Front`,
-                  side: "front",
-                  required: item.is_required !== false,
-                },
-                {
-                  key: `${String(item.name || "owner_document").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "owner_document"}_${String(item._id || "").replace(/[^a-zA-Z0-9]/g, "")}_back`,
-                  label: `${item.name} Back`,
-                  side: "back",
-                  required: item.is_required !== false,
-                },
-              ]
+              {
+                key: `${String(item.name || "owner_document").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "owner_document"}_${String(item._id || "").replace(/[^a-zA-Z0-9]/g, "")}_front`,
+                label: `${item.name} Front`,
+                side: "front",
+                required: item.is_required !== false,
+              },
+              {
+                key: `${String(item.name || "owner_document").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "owner_document"}_${String(item._id || "").replace(/[^a-zA-Z0-9]/g, "")}_back`,
+                label: `${item.name} Back`,
+                side: "back",
+                required: item.is_required !== false,
+              },
+            ]
             : [
-                {
-                  key: `${String(item.name || "owner_document").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "owner_document"}_${String(item._id || "").replace(/[^a-zA-Z0-9]/g, "")}`,
-                  label:
-                    item.image_type === "front"
-                      ? `${item.name} Front`
-                      : item.image_type === "back"
-                        ? `${item.name} Back`
-                        : item.name,
-                  side: item.image_type === "front" ? "front" : item.image_type === "back" ? "back" : "single",
-                  required: item.is_required !== false,
-                },
-              ],
+              {
+                key: `${String(item.name || "owner_document").trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "owner_document"}_${String(item._id || "").replace(/[^a-zA-Z0-9]/g, "")}`,
+                label:
+                  item.image_type === "front"
+                    ? `${item.name} Front`
+                    : item.image_type === "back"
+                      ? `${item.name} Back`
+                      : item.name,
+                side: item.image_type === "front" ? "front" : item.image_type === "back" ? "back" : "single",
+                required: item.is_required !== false,
+              },
+            ],
       }))
-      : isFleetRequest
-        ? results
-      : results,
+        : isFleetRequest
+          ? results
+          : results,
     },
   });
 };
@@ -8216,9 +8235,9 @@ export const updateOwnerFleetVehicle = async (req, res) => {
   ).trim();
   const number = String(
     req.body?.vehicleNumber ||
-      req.body?.number ||
-      req.body?.license_plate_number ||
-      "",
+    req.body?.number ||
+    req.body?.license_plate_number ||
+    "",
   )
     .trim()
     .toUpperCase();
@@ -8229,10 +8248,10 @@ export const updateOwnerFleetVehicle = async (req, res) => {
   const nextDocuments = normalizeFleetVehicleDocuments(
     req.body?.documents || {},
     rcFile ||
-      req.body?.documents?.rc ||
-      req.body?.document ||
-      req.body?.file ||
-      "",
+    req.body?.documents?.rc ||
+    req.body?.document ||
+    req.body?.file ||
+    "",
   );
 
   if (!vehicleTypeId || !mongoose.isValidObjectId(vehicleTypeId)) {
@@ -8426,24 +8445,24 @@ export const updateOwnerPoolingVehicle = async (req, res) => {
 
   const body = req.body || {};
   const vehicle = await PoolingVehicle.findOneAndUpdate(
-      { _id: req.params.vehicleId, ownerId: owner._id },
-      {
-        name: String(body.name || "").trim(),
-        vehicleModel: String(body.vehicleModel || "").trim(),
-        vehicleNumber: String(body.vehicleNumber || "").trim(),
-        driverName: String(body.driverName || "").trim(),
-        driverPhone: String(body.driverPhone || "").trim(),
-        color: String(body.color || "").trim(),
-        capacity: Math.max(1, Number(body.capacity || 1) || 1),
-        vehicleType: ['bike', 'sedan', 'hatchback', 'suv', 'van', 'luxury'].includes(String(body.vehicleType || ''))
-          ? String(body.vehicleType)
-          : 'sedan',
-        blueprint: body.blueprint || {},
-        images: Array.isArray(body.images) ? body.images.filter(Boolean) : [],
-        ownerId: owner._id,
-      },
-      { returnDocument: 'after', runValidators: true },
-    );
+    { _id: req.params.vehicleId, ownerId: owner._id },
+    {
+      name: String(body.name || "").trim(),
+      vehicleModel: String(body.vehicleModel || "").trim(),
+      vehicleNumber: String(body.vehicleNumber || "").trim(),
+      driverName: String(body.driverName || "").trim(),
+      driverPhone: String(body.driverPhone || "").trim(),
+      color: String(body.color || "").trim(),
+      capacity: Math.max(1, Number(body.capacity || 1) || 1),
+      vehicleType: ['bike', 'sedan', 'hatchback', 'suv', 'van', 'luxury'].includes(String(body.vehicleType || ''))
+        ? String(body.vehicleType)
+        : 'sedan',
+      blueprint: body.blueprint || {},
+      images: Array.isArray(body.images) ? body.images.filter(Boolean) : [],
+      ownerId: owner._id,
+    },
+    { returnDocument: 'after', runValidators: true },
+  );
 
   if (!vehicle) {
     throw new ApiError(404, "Pooling vehicle not found");
@@ -8514,27 +8533,27 @@ export const getOwnerFleetDrivers = async (req, res) => {
         salary: Number(driver.salary || 0),
         assignedVehicle: driver.assignedFleetVehicleId
           ? {
-              vehicleId: String(driver.assignedFleetVehicleId._id || ""),
-              name: [
-                driver.assignedFleetVehicleId.car_brand,
-                driver.assignedFleetVehicleId.car_model,
-              ]
-                .filter(Boolean)
-                .join(" ")
-                .trim(),
-              number: driver.assignedFleetVehicleId.license_plate_number || "",
-              color: driver.assignedFleetVehicleId.car_color || "",
-              status: driver.assignedFleetVehicleId.status || "pending",
-            }
+            vehicleId: String(driver.assignedFleetVehicleId._id || ""),
+            name: [
+              driver.assignedFleetVehicleId.car_brand,
+              driver.assignedFleetVehicleId.car_model,
+            ]
+              .filter(Boolean)
+              .join(" ")
+              .trim(),
+            number: driver.assignedFleetVehicleId.license_plate_number || "",
+            color: driver.assignedFleetVehicleId.car_color || "",
+            status: driver.assignedFleetVehicleId.status || "pending",
+          }
           : null,
         zone: driver.zoneId
           ? {
-              zoneId: String(driver.zoneId._id || ""),
-              name: driver.zoneId.name || "",
-              service_location_id: driver.zoneId.service_location_id
-                ? String(driver.zoneId.service_location_id)
-                : "",
-            }
+            zoneId: String(driver.zoneId._id || ""),
+            name: driver.zoneId.name || "",
+            service_location_id: driver.zoneId.service_location_id
+              ? String(driver.zoneId.service_location_id)
+              : "",
+          }
           : null,
         approve: driver.approve,
         status: driver.status,
@@ -8587,10 +8606,10 @@ export const createOwnerFleetDriver = async (req, res) => {
     : null;
   const coordinates =
     Array.isArray(serviceLocation?.location?.coordinates) &&
-    serviceLocation.location.coordinates.length === 2
+      serviceLocation.location.coordinates.length === 2
       ? serviceLocation.location.coordinates
       : typeof serviceLocation?.longitude === "number" &&
-          typeof serviceLocation?.latitude === "number"
+        typeof serviceLocation?.latitude === "number"
         ? [serviceLocation.longitude, serviceLocation.latitude]
         : [75.8577, 22.7196];
 
@@ -8648,10 +8667,10 @@ export const getOwnerFleetDashboard = async (req, res) => {
   const [serviceLocation, drivers, vehicles] = await Promise.all([
     owner.service_location_id
       ? ServiceLocation.findById(owner.service_location_id)
-          .select(
-            "name service_location_name address city status active latitude longitude location currency_symbol currency_code timezone",
-          )
-          .lean()
+        .select(
+          "name service_location_name address city status active latitude longitude location currency_symbol currency_code timezone",
+        )
+        .lean()
       : null,
     Driver.find({ owner_id: owner._id, deletedAt: null })
       .select("name phone email city approve status isOnline isOnRide createdAt")
@@ -8995,24 +9014,24 @@ export const getOwnerFleetDashboard = async (req, res) => {
       },
       serviceLocation: serviceLocation
         ? {
-            id: String(serviceLocation._id),
-            name:
-              serviceLocation.service_location_name ||
-              serviceLocation.name ||
-              "",
-            address: serviceLocation.address || "",
-            status: serviceLocation.status || "active",
-            active: serviceLocation.active !== false,
-            latitude: Number(serviceLocation.latitude || 0),
-            longitude: Number(serviceLocation.longitude || 0),
-            currencySymbol:
-              serviceLocation.currency_symbol &&
+          id: String(serviceLocation._id),
+          name:
+            serviceLocation.service_location_name ||
+            serviceLocation.name ||
+            "",
+          address: serviceLocation.address || "",
+          status: serviceLocation.status || "active",
+          active: serviceLocation.active !== false,
+          latitude: Number(serviceLocation.latitude || 0),
+          longitude: Number(serviceLocation.longitude || 0),
+          currencySymbol:
+            serviceLocation.currency_symbol &&
               serviceLocation.currency_symbol !== "â‚¹"
-                ? serviceLocation.currency_symbol
-                : "₹",
-            currencyCode: serviceLocation.currency_code || "INR",
-            timezone: serviceLocation.timezone || "Asia/Kolkata",
-          }
+              ? serviceLocation.currency_symbol
+              : "₹",
+          currencyCode: serviceLocation.currency_code || "INR",
+          timezone: serviceLocation.timezone || "Asia/Kolkata",
+        }
         : null,
       fleet: {
         totalDrivers: drivers.length,
@@ -9657,17 +9676,17 @@ export const getOwnerBusBookings = async (req, res) => {
 
   const seatLayout = selectedBus
     ? flattenBusBlueprintSeats(selectedBus.blueprint).map((seat) => {
-        const booked = seatBookingMap.get(String(seat.id || ""));
-        return {
-          seatId: seat.id || "",
-          seatLabel: seat.label || seat.id || "",
-          variant: seat.variant || "seat",
-          price: resolveOwnerBusSeatPrice(selectedBus, seat),
-          baseStatus: seat.status || "available",
-          liveStatus: booked ? "booked" : seat.status === "blocked" ? "blocked" : "available",
-          booking: booked || null,
-        };
-      })
+      const booked = seatBookingMap.get(String(seat.id || ""));
+      return {
+        seatId: seat.id || "",
+        seatLabel: seat.label || seat.id || "",
+        variant: seat.variant || "seat",
+        price: resolveOwnerBusSeatPrice(selectedBus, seat),
+        baseStatus: seat.status || "available",
+        liveStatus: booked ? "booked" : seat.status === "blocked" ? "blocked" : "available",
+        booking: booked || null,
+      };
+    })
     : [];
 
   const summary = bookings.reduce(
@@ -9719,13 +9738,13 @@ export const getOwnerBusBookings = async (req, res) => {
       })),
       selectedBus: selectedBus
         ? {
-            id: String(selectedBus._id),
-            busName: selectedBus.busName || "",
-            operatorName: selectedBus.operatorName || "",
-            serviceNumber: selectedBus.serviceNumber || "",
-            route: selectedBus.route || {},
-            schedules: selectedSchedules,
-          }
+          id: String(selectedBus._id),
+          busName: selectedBus.busName || "",
+          operatorName: selectedBus.operatorName || "",
+          serviceNumber: selectedBus.serviceNumber || "",
+          route: selectedBus.route || {},
+          schedules: selectedSchedules,
+        }
         : null,
       schedules: selectedSchedules,
       summary,
@@ -10063,15 +10082,15 @@ export const updateOwnerFleetDriver = async (req, res) => {
   const city = String(req.body?.city || req.body?.address || "").trim();
   const requestedAssignedVehicleId = String(
     req.body?.assignedFleetVehicleId ??
-      req.body?.assignedVehicleId ??
-      req.body?.vehicleId ??
-      "",
+    req.body?.assignedVehicleId ??
+    req.body?.vehicleId ??
+    "",
   ).trim();
   const requestedZoneId = String(
     req.body?.zoneId ??
-      req.body?.zone_id ??
-      req.body?.assignedZoneId ??
-      "",
+    req.body?.zone_id ??
+    req.body?.assignedZoneId ??
+    "",
   ).trim();
 
   if (!name) {
@@ -10199,24 +10218,24 @@ export const updateOwnerFleetDriver = async (req, res) => {
       salary: Number(driver.salary || 0),
       assignedVehicle: assignedVehicle
         ? {
-            vehicleId: String(assignedVehicle._id),
-            name: [assignedVehicle.car_brand, assignedVehicle.car_model]
-              .filter(Boolean)
-              .join(" ")
-              .trim(),
-            number: assignedVehicle.license_plate_number || "",
-            color: assignedVehicle.car_color || "",
-            status: assignedVehicle.status || "pending",
-          }
+          vehicleId: String(assignedVehicle._id),
+          name: [assignedVehicle.car_brand, assignedVehicle.car_model]
+            .filter(Boolean)
+            .join(" ")
+            .trim(),
+          number: assignedVehicle.license_plate_number || "",
+          color: assignedVehicle.car_color || "",
+          status: assignedVehicle.status || "pending",
+        }
         : null,
       zone: assignedZone
         ? {
-            zoneId: String(assignedZone._id),
-            name: assignedZone.name || "",
-            service_location_id: assignedZone.service_location_id
-              ? String(assignedZone.service_location_id)
-              : "",
-          }
+          zoneId: String(assignedZone._id),
+          name: assignedZone.name || "",
+          service_location_id: assignedZone.service_location_id
+            ? String(assignedZone.service_location_id)
+            : "",
+        }
         : null,
       approve: driver.approve,
       status: driver.status,
@@ -10532,7 +10551,8 @@ export const claimDriverIncentiveReward = async (req, res) => {
       },
     },
   });
-};// A zero or blank per-type price means "not set", so the bus fare applies.
+};
+// A zero or blank per-type price means "not set", so the bus fare applies.
 const positivePrice = (value) => (Number(value) > 0 ? Number(value) : undefined);
 
 

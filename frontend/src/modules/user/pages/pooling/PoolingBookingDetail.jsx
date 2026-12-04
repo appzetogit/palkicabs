@@ -74,6 +74,24 @@ const PoolingBookingDetail = () => {
       </div>
 
       <div className="space-y-4 px-5 pt-5">
+        {b.bookingStatus === 'pending' ? (
+          <div className="rounded-3xl border border-amber-200 bg-amber-50 p-5 text-amber-900">
+            <p className="text-xs font-black uppercase tracking-[0.15em]">Pending Host Approval</p>
+            <p className="mt-1 text-xs font-semibold">
+              Your seat request has been sent to the host. Your Boarding OTP will appear here once they accept.
+            </p>
+          </div>
+        ) : null}
+
+        {b.bookingStatus === 'rejected' ? (
+          <div className="rounded-3xl border border-rose-200 bg-rose-50 p-5 text-rose-900">
+            <p className="text-xs font-black uppercase tracking-[0.15em]">Request Declined</p>
+            <p className="mt-1 text-xs font-semibold">
+              The host declined this request. {b.refundAmount > 0 ? `${rupees(b.refundAmount)} has been refunded to your wallet.` : ''}
+            </p>
+          </div>
+        ) : null}
+
         {b.boardingOtp ? (
           <div className="rounded-3xl bg-slate-900 p-5 text-white">
             <p className="flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400"><KeyRound size={14} /> Boarding OTP</p>

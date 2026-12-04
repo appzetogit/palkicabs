@@ -8,6 +8,18 @@ const poolingVehicleSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    driverId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'TaxiDriver',
+      default: null,
+      index: true,
+    },
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'TaxiUser',
+      default: null,
+      index: true,
+    },
     name: {
       type: String,
       required: true,

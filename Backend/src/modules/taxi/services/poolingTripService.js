@@ -11,6 +11,7 @@
  */
 import crypto from 'node:crypto';
 import { PoolingBooking } from '../admin/models/PoolingBooking.js';
+import { PoolingSeatReservation } from '../admin/models/PoolingSeatReservation.js';
 import { PoolingTrip } from '../admin/models/PoolingTrip.js';
 import { PoolingVehicle } from '../admin/models/PoolingVehicle.js';
 import { PoolingRoute } from '../admin/models/PoolingRoute.js';
@@ -18,8 +19,10 @@ import { Owner } from '../admin/models/Owner.js';
 import { OwnerWalletTransaction } from '../admin/models/OwnerWalletTransaction.js';
 import { UserWallet } from '../user/models/UserWallet.js';
 import { User } from '../user/models/User.js';
+import { Driver } from '../driver/models/Driver.js';
 import { ApiError } from '../../../utils/ApiError.js';
 import { round2, seatCountOf, settleShares } from './poolingFareService.js';
+import { departureTimestamp } from './poolingOfferService.js';
 
 const istDay = (date = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(date);
 const dayOf = (travelDate) => istDay(new Date(travelDate)).slice(0, 10);
@@ -80,9 +83,14 @@ export const listDriverTrips = async ({ vehicleId }) => {
     const trip = tripByKey[key] || null;
     const schedule = (g.route.schedules || []).find((s) => s.id === g.scheduleId) || {};
     const live = g.bookings.filter((b) => ['confirmed', 'boarded'].includes(b.bookingStatus));
+    const pendingBookings = g.bookings.filter((b) => b.bookingStatus === 'pending');
     const estimate = trip?.status === 'completed' ? [] : settleShares({ route: g.route, vehicle, bookings: live });
     const estById = Object.fromEntries(estimate.map((e) => [e.bookingId, e]));
-    const status = trip?.status || 'scheduled';
+    const depTs = departureTimestamp(g.travelDate, schedule.departureTime);
+    const isExpired =
+      (!trip || trip.status === 'scheduled') &&
+      Boolean(depTs && Date.now() > depTs + 30 * 60000);
+    const status = isExpired ? 'expired' : (trip?.status || 'scheduled');
 
     return {
       key,
@@ -98,6 +106,7 @@ export const listDriverTrips = async ({ vehicleId }) => {
       status,
       seatsInVehicle: seatCountOf(vehicle),
       seatsBooked: live.reduce((n, b) => n + b.seatsBooked, 0),
+      pendingCount: pendingBookings.length,
       canStart: status === 'scheduled' && live.length > 0 && g.travelDate <= today,
       canComplete: status === 'started',
       passengers: g.bookings.map((b) => ({
@@ -136,6 +145,72 @@ export const startTrip = async ({ vehicleId, routeId, scheduleId, travelDate }) 
     { upsert: true, returnDocument: 'after' },
   ).catch((e) => { if (e?.code === 11000) throw new ApiError(409, 'This trip is already completed'); throw e; });
   return { tripId: String(trip._id), status: trip.status, startedAt: trip.startedAt };
+};
+
+export const acceptBooking = async ({ vehicleId, bookingId }) => {
+  const booking = await PoolingBooking.findOne({ _id: bookingId, vehicle: vehicleId });
+  if (!booking) throw new ApiError(404, 'Booking not found');
+  if (booking.bookingStatus === 'confirmed') return { bookingId, status: 'confirmed', already: true };
+  if (booking.bookingStatus !== 'pending') throw new ApiError(409, `Booking is ${booking.bookingStatus}`);
+
+  const trip = await PoolingTrip.findOne({
+    route: booking.route,
+    vehicle: vehicleId,
+    scheduleId: booking.scheduleId,
+    travelDate: utcDay(booking.travelDate),
+  }).lean();
+  if (trip && ['completed', 'cancelled'].includes(trip.status)) {
+    throw new ApiError(409, `This trip is already ${trip.status}`);
+  }
+
+  booking.bookingStatus = 'confirmed';
+  booking.respondedAt = new Date();
+  await booking.save();
+  return { bookingId, status: 'confirmed' };
+};
+
+export const rejectBooking = async ({ vehicleId, bookingId, reason = '' }) => {
+  const booking = await PoolingBooking.findOne({ _id: bookingId, vehicle: vehicleId });
+  if (!booking) throw new ApiError(404, 'Booking not found');
+  if (booking.bookingStatus === 'rejected') return { bookingId, status: 'rejected', already: true };
+  if (booking.bookingStatus !== 'pending') throw new ApiError(409, `Booking is ${booking.bookingStatus}`);
+
+  const refund = round2(booking.fare);
+  const claimed = await PoolingBooking.findOneAndUpdate(
+    { _id: booking._id, bookingStatus: 'pending' },
+    {
+      $set: {
+        bookingStatus: 'rejected',
+        respondedAt: new Date(),
+        rejectionReason: String(reason || '').trim(),
+        refundAmount: refund,
+        refundTo: refund > 0 ? 'wallet' : '',
+      },
+    },
+    { returnDocument: 'after' },
+  );
+  if (!claimed) throw new ApiError(409, 'Booking was already updated');
+
+  await PoolingSeatReservation.deleteMany({ booking: booking._id });
+  if (refund > 0) {
+    await UserWallet.findOneAndUpdate(
+      { userId: booking.user },
+      {
+        $inc: { balance: refund },
+        $push: {
+          transactions: {
+            kind: 'credit',
+            amount: refund,
+            title: `Pooling booking declined (${booking.bookingId})`,
+            referenceKey: `pool-reject-${booking._id}`,
+          },
+        },
+        $setOnInsert: { userId: booking.user },
+      },
+      { upsert: true },
+    );
+  }
+  return { bookingId, status: 'rejected', refundAmount: refund };
 };
 
 export const boardPassenger = async ({ vehicleId, bookingId, otp }) => {
@@ -218,6 +293,28 @@ export const completeTrip = async ({ vehicleId, routeId, scheduleId, travelDate 
 
   if (totals.driverEarning > 0) {
     await PoolingVehicle.updateOne({ _id: vehicleId }, { $inc: { walletBalance: totals.driverEarning, totalEarnings: totals.driverEarning } });
+    if (vehicle.driverId) {
+      await Driver.updateOne({ _id: vehicle.driverId }, { $inc: { 'wallet.balance': totals.driverEarning } });
+    }
+    if (vehicle.userId) {
+      const hostRef = `pool-host-${claimed._id}`;
+      await UserWallet.findOneAndUpdate(
+        { userId: vehicle.userId, 'transactions.referenceKey': { $ne: hostRef } },
+        {
+          $inc: { balance: totals.driverEarning },
+          $push: {
+            transactions: {
+              kind: 'credit',
+              amount: totals.driverEarning,
+              title: `Pooling ride earning (${route.routeName} ${travelDate})`,
+              referenceKey: hostRef,
+            },
+          },
+          $setOnInsert: { userId: vehicle.userId },
+        },
+        { upsert: true },
+      ).catch(() => {});
+    }
   }
   if (vehicle.ownerId && totals.ownerShare > 0) {
     const owner = await Owner.findOneAndUpdate({ _id: vehicle.ownerId }, { $inc: { 'wallet.balance': totals.ownerShare } }, { returnDocument: 'after' });

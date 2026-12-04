@@ -68,6 +68,7 @@ export const RentalConfirmed = lazy(() => import('../modules/user/pages/rental/R
 export const IntercityHome = lazy(() => import('../modules/user/pages/intercity/IntercityHome'));
 export const CabSharing = lazy(() => import('../modules/user/pages/cabsharing/CabSharing'));
 export const UserPoolingHome = lazy(() => import('../modules/user/pages/pooling/PoolingHome'));
+export const UserPoolingOfferRide = lazy(() => import('../modules/user/pages/pooling/PoolingOfferRide'));
 export const UserPoolingList = lazy(() => import('../modules/user/pages/pooling/PoolingList'));
 export const UserPoolingSeats = lazy(() => import('../modules/user/pages/pooling/PoolingSeats'));
 export const UserPoolingConfirm = lazy(() => import('../modules/user/pages/pooling/PoolingConfirm'));

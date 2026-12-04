@@ -5,9 +5,25 @@ import { PoolingBooking } from '../../admin/models/PoolingBooking.js';
 import { PoolingSeatReservation } from '../../admin/models/PoolingSeatReservation.js';
 import { PoolingTrip } from '../../admin/models/PoolingTrip.js';
 import { UserWallet } from '../models/UserWallet.js';
+import { User } from '../models/User.js';
+import { Driver } from '../../driver/models/Driver.js';
 import { asyncHandler } from '../../../../utils/asyncHandler.js';
 import { ApiError } from '../../../../utils/ApiError.js';
 import { resolveConfiguredGatewayCredentials } from '../../services/paymentGatewayService.js';
+import {
+  createPoolingOfferRoute,
+  departureTimestamp,
+  ensurePoolingVehicleForUser,
+  isOfferDeparturePassed,
+} from '../../services/poolingOfferService.js';
+import {
+  acceptBooking,
+  boardPassenger,
+  completeTrip,
+  listDriverTrips,
+  rejectBooking,
+  startTrip,
+} from '../../services/poolingTripService.js';
 import {
   fullVehicleFare,
   isDistancePriced,
@@ -92,6 +108,9 @@ const dayKey = (travelDate) =>
   ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][new Date(`${travelDate}T12:00:00+05:30`).getUTCDay()];
 
 const assertBookable = async ({ route, schedule, vehicleId, travelDate }) => {
+  if (route.offerDate && String(route.offerDate).trim() !== String(travelDate).trim()) {
+    throw new ApiError(400, `This pooling ride is scheduled for ${route.offerDate}`);
+  }
   const departure = departureAt(travelDate, schedule);
   const now = Date.now();
   const buffer = Math.max(0, Number(route.boardingBufferMinutes || 0)) * 60000;
@@ -242,7 +261,16 @@ const serializePoolingBooking = (booking, extra = {}) => {
     boardingOtp: ['confirmed', 'boarded'].includes(booking?.bookingStatus) ? booking?.otp || '' : '',
     travelDate: booking?.travelDate || '',
     travelDay,
-    canCancel: booking?.bookingStatus === 'confirmed',
+    canCancel: ['pending', 'confirmed'].includes(booking?.bookingStatus),
+    rejectionReason: booking?.rejectionReason || '',
+    isExpired: Boolean(
+      ['pending', 'confirmed'].includes(booking?.bookingStatus) &&
+      travelDay &&
+      (() => {
+        const ts = departureTimestamp(travelDay, schedule.departureTime);
+        return ts && Date.now() > ts + 30 * 60000;
+      })(),
+    ),
     createdAt: booking?.createdAt || null,
     updatedAt: booking?.updatedAt || null,
     payment: { provider: booking?.payment?.provider, paymentId: booking?.payment?.paymentId, status: booking?.payment?.status, paidAt: booking?.payment?.paidAt },
@@ -274,14 +302,86 @@ export const searchPoolingRoutes = asyncHandler(async (req, res) => {
   const escape = (v) => String(v || '').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const from = escape(req.query.from);
   const to = escape(req.query.to);
+  const rawDate = toCleanString(req.query.date || req.query.travelDate);
   const filter = { status: 'active', active: { $ne: false } };
   const clauses = [];
   if (from) clauses.push({ originLabel: { $regex: from, $options: 'i' } });
   if (to) clauses.push({ destinationLabel: { $regex: to, $options: 'i' } });
+
+  if (rawDate) {
+    const normalized = normalizeTravelDate(rawDate);
+    clauses.push({ $or: [{ offerDate: '' }, { offerDate: null }, { offerDate: { $exists: false } }, { offerDate: normalized }] });
+  } else {
+    const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    clauses.push({ $or: [{ offerDate: '' }, { offerDate: null }, { offerDate: { $exists: false } }, { offerDate: { $gte: todayIst } }] });
+  }
   if (clauses.length) filter.$and = clauses;
 
   const routes = await PoolingRoute.find(filter).populate('assignedVehicleTypeIds');
-  return ok(res, routes.map(withPrimaryVehicleDriver), 'Routes fetched successfully');
+
+  const creatorUserIds = [
+    ...new Set(
+      routes
+        .flatMap((r) => [r.createdByUserId, ...(r.assignedVehicleTypeIds || []).map((v) => v?.userId)])
+        .filter(Boolean)
+        .map(String),
+    ),
+  ];
+  const creatorDriverIds = [
+    ...new Set(
+      routes
+        .flatMap((r) => [r.createdByDriverId, ...(r.assignedVehicleTypeIds || []).map((v) => v?.driverId)])
+        .filter(Boolean)
+        .map(String),
+    ),
+  ];
+
+  const [activeUsers, activeDrivers] = await Promise.all([
+    creatorUserIds.length
+      ? User.find({ _id: { $in: creatorUserIds }, deletedAt: null, active: { $ne: false }, isActive: { $ne: false } }).select('_id').lean()
+      : [],
+    creatorDriverIds.length
+      ? Driver.find({ _id: { $in: creatorDriverIds }, deletedAt: null }).select('_id').lean()
+      : [],
+  ]);
+  const activeUserSet = new Set(activeUsers.map((u) => String(u._id)));
+  const activeDriverSet = new Set(activeDrivers.map((d) => String(d._id)));
+
+  const visibleRoutes = [];
+  const staleOfferIds = [];
+  for (const route of routes) {
+    if (route.createdByUserId && !activeUserSet.has(String(route.createdByUserId))) {
+      staleOfferIds.push(route._id);
+      continue;
+    }
+    if (route.createdByDriverId && !activeDriverSet.has(String(route.createdByDriverId))) {
+      staleOfferIds.push(route._id);
+      continue;
+    }
+    if (isOfferDeparturePassed(route, Number(route.boardingBufferMinutes || 0))) {
+      if (isOfferDeparturePassed(route, 30)) staleOfferIds.push(route._id);
+      continue;
+    }
+    const activeVehicles = (route.assignedVehicleTypeIds || []).filter((v) => {
+      if (!v || v.status !== 'active' || v.approve === false) return false;
+      if (v.userId && !activeUserSet.has(String(v.userId))) return false;
+      if (v.driverId && !activeDriverSet.has(String(v.driverId))) return false;
+      return true;
+    });
+    if (route.createdByRole !== 'admin' && activeVehicles.length === 0) continue;
+    const obj = typeof route.toObject === 'function' ? route.toObject() : { ...route };
+    obj.assignedVehicleTypeIds = activeVehicles;
+    visibleRoutes.push(obj);
+  }
+
+  if (staleOfferIds.length) {
+    await PoolingRoute.updateMany(
+      { _id: { $in: staleOfferIds }, status: 'active' },
+      { $set: { status: 'paused', active: false } },
+    ).catch(() => {});
+  }
+
+  return ok(res, visibleRoutes.map(withPrimaryVehicleDriver), 'Routes fetched successfully');
 });
 
 export const getPoolingRouteDetails = asyncHandler(async (req, res) => {
@@ -424,6 +524,11 @@ export const verifyPoolingBookingPayment = asyncHandler(async (req, res) => {
   if (conflict) await refundAndFail(`Seat ${conflict} was just booked by another user.`);
 
   const q = p.quote;
+  const requiresApproval =
+    String(p.route.createdByRole || 'admin') !== 'admin' ||
+    p.route.poolingRules?.allowInstantBooking === false;
+  const initialStatus = requiresApproval ? 'pending' : 'confirmed';
+
   const booking = await PoolingBooking.create({
     bookingId: createPoolingBookingCode(),
     user: userId,
@@ -445,7 +550,7 @@ export const verifyPoolingBookingPayment = asyncHandler(async (req, res) => {
     ownerCommissionPercentage: Number(p.vehicle.ownerCommissionPercentage || 0),
     currency: 'INR',
     paymentStatus: 'paid',
-    bookingStatus: 'confirmed',
+    bookingStatus: initialStatus,
     travelDate: new Date(`${p.travelDate}T00:00:00.000Z`),
     pickupLabel: p.pickupStop.name || p.pickupStop.address || p.route.originLabel || '',
     dropLabel: p.dropStop.name || p.dropStop.address || p.route.destinationLabel || '',
@@ -466,7 +571,13 @@ export const verifyPoolingBookingPayment = asyncHandler(async (req, res) => {
   }
 
   const hydrated = await populate(PoolingBooking.findById(booking._id));
-  return created(res, serializePoolingBooking(hydrated), 'Pooling booking confirmed successfully');
+  return created(
+    res,
+    serializePoolingBooking(hydrated),
+    requiresApproval
+      ? 'Pooling request sent! Waiting for host approval.'
+      : 'Pooling booking confirmed successfully',
+  );
 });
 
 export const createPoolingBooking = asyncHandler(async (_req, _res) => {
@@ -515,15 +626,20 @@ export const cancelMyPoolingBooking = asyncHandler(async (req, res) => {
   const userId = getCurrentUserId(req);
   const booking = await PoolingBooking.findOne({ _id: req.params.id, user: userId }).populate('route', 'schedules routeName').lean();
   if (!booking) throw new ApiError(404, 'Booking not found');
-  if (booking.bookingStatus !== 'confirmed') throw new ApiError(409, 'Only a confirmed booking can be cancelled');
+  if (!['pending', 'confirmed'].includes(booking.bookingStatus)) {
+    throw new ApiError(409, 'Only a pending or confirmed booking can be cancelled');
+  }
 
   const schedule = (booking.route?.schedules || []).find((s) => s.id === booking.scheduleId);
   const day = new Date(booking.travelDate).toISOString().slice(0, 10);
   const departure = departureAt(day, schedule);
-  const refund = departure.getTime() - Date.now() >= FREE_CANCEL_HOURS * 3600000 ? round2(booking.fare) : 0;
+  const refund =
+    booking.bookingStatus === 'pending' || departure.getTime() - Date.now() >= FREE_CANCEL_HOURS * 3600000
+      ? round2(booking.fare)
+      : 0;
 
   const claimed = await PoolingBooking.findOneAndUpdate(
-    { _id: booking._id, bookingStatus: 'confirmed' },
+    { _id: booking._id, bookingStatus: { $in: ['pending', 'confirmed'] } },
     { $set: { bookingStatus: 'cancelled', cancelledAt: new Date(), cancelledBy: 'rider', refundAmount: refund, refundTo: refund > 0 ? 'wallet' : '' } },
     { returnDocument: 'after' },
   );
@@ -543,4 +659,169 @@ export const cancelMyPoolingBooking = asyncHandler(async (req, res) => {
   }
 
   return ok(res, { bookingId: booking.bookingId, refundAmount: refund, refundTo: refund > 0 ? 'wallet' : '', freeCancelHours: FREE_CANCEL_HOURS }, refund > 0 ? 'Booking cancelled. Refund added to your wallet.' : 'Booking cancelled. It was too close to departure for a refund.');
+});
+
+// ---- User Ride Offering (BlaBlaCar-style) -------------------------------------
+const resolveUserOwnedVehicle = async (userId) => {
+  const vehicle = await PoolingVehicle.findOne({ userId }).lean();
+  if (!vehicle) throw new ApiError(404, 'No offered pooling vehicle found for your account');
+  return vehicle;
+};
+
+export const createUserPoolingOffer = asyncHandler(async (req, res) => {
+  const userId = getCurrentUserId(req);
+  const user = await User.findById(userId).lean();
+  if (!user) throw new ApiError(404, 'User not found');
+
+  const vehicle = await ensurePoolingVehicleForUser(user, req.body || {});
+  const route = await createPoolingOfferRoute({
+    createdByRole: 'user',
+    createdByUserId: user._id,
+    vehicle,
+    payload: req.body || {},
+  });
+
+  return created(res, { route: withPrimaryVehicleDriver(route), vehicle }, 'Pooling ride offered successfully');
+});
+
+export const getMyPoolingOffers = asyncHandler(async (req, res) => {
+  const userId = getCurrentUserId(req);
+  const [routes, vehicle] = await Promise.all([
+    PoolingRoute.find({ createdByUserId: userId, createdByRole: 'user' })
+      .populate('assignedVehicleTypeIds')
+      .sort({ createdAt: -1 })
+      .lean(),
+    PoolingVehicle.findOne({ userId }).lean(),
+  ]);
+
+  const trips = vehicle ? await listDriverTrips({ vehicleId: String(vehicle._id) }) : [];
+  const tripByRoute = Object.fromEntries(trips.map((t) => [t.routeId, t]));
+  const staleIds = [];
+  const enrichedOffers = routes.map((route) => {
+    const trip = tripByRoute[String(route._id)];
+    const expired =
+      route.status === 'active' &&
+      isOfferDeparturePassed(route, 30) &&
+      (!trip || !['started', 'completed'].includes(trip.status));
+    if (expired) staleIds.push(route._id);
+    return {
+      ...withPrimaryVehicleDriver(route),
+      effectiveStatus: expired ? 'expired' : route.status,
+    };
+  });
+
+  if (staleIds.length) {
+    await PoolingRoute.updateMany(
+      { _id: { $in: staleIds }, status: 'active' },
+      { $set: { status: 'paused', active: false } },
+    ).catch(() => {});
+  }
+
+  return ok(
+    res,
+    {
+      vehicle: vehicle || null,
+      offers: enrichedOffers,
+      trips,
+    },
+    'My offered pooling rides fetched',
+  );
+});
+
+export const cancelMyPoolingOffer = asyncHandler(async (req, res) => {
+  const userId = getCurrentUserId(req);
+  const route = await PoolingRoute.findOne({
+    _id: req.params.routeId,
+    createdByUserId: userId,
+    createdByRole: 'user',
+  });
+  if (!route) throw new ApiError(404, 'Offered pooling ride not found');
+
+  route.status = 'paused';
+  route.active = false;
+  await route.save();
+
+  // Refund any confirmed bookings on this user-offered route
+  const confirmedBookings = await PoolingBooking.find({
+    route: route._id,
+    bookingStatus: 'confirmed',
+  }).lean();
+
+  for (const b of confirmedBookings) {
+    const claimed = await PoolingBooking.findOneAndUpdate(
+      { _id: b._id, bookingStatus: 'confirmed' },
+      {
+        $set: {
+          bookingStatus: 'cancelled',
+          cancelledAt: new Date(),
+          cancelledBy: 'host',
+          refundAmount: round2(b.fare),
+          refundTo: b.fare > 0 ? 'wallet' : '',
+        },
+      },
+    );
+    if (!claimed) continue;
+    await PoolingSeatReservation.deleteMany({ booking: b._id });
+    if (b.fare > 0) {
+      await UserWallet.findOneAndUpdate(
+        { userId: b.user },
+        {
+          $inc: { balance: round2(b.fare) },
+          $push: {
+            transactions: {
+              kind: 'credit',
+              amount: round2(b.fare),
+              title: `Pooling ride cancelled by host (${b.bookingId})`,
+              referenceKey: `pool-host-cancel-${b._id}`,
+            },
+          },
+          $setOnInsert: { userId: b.user },
+        },
+        { upsert: true },
+      );
+    }
+  }
+
+  return ok(res, { routeId: String(route._id), refundedBookings: confirmedBookings.length }, 'Offered pooling ride cancelled');
+});
+
+export const startMyPoolingOfferTrip = asyncHandler(async (req, res) => {
+  const vehicle = await resolveUserOwnedVehicle(getCurrentUserId(req));
+  const routeId = toCleanString(req.body?.routeId);
+  const scheduleId = toCleanString(req.body?.scheduleId || 's1');
+  const travelDate = toCleanString(req.body?.travelDate);
+  if (!routeId || !/^\d{4}-\d{2}-\d{2}$/.test(travelDate)) {
+    throw new ApiError(400, 'routeId and travelDate (YYYY-MM-DD) are required');
+  }
+  return ok(res, await startTrip({ vehicleId: String(vehicle._id), routeId, scheduleId, travelDate }), 'Trip started');
+});
+
+export const boardMyPoolingOfferPassenger = asyncHandler(async (req, res) => {
+  const vehicle = await resolveUserOwnedVehicle(getCurrentUserId(req));
+  return ok(res, await boardPassenger({ vehicleId: String(vehicle._id), bookingId: req.params.id, otp: req.body?.otp }), 'Rider boarded');
+});
+
+export const completeMyPoolingOfferTrip = asyncHandler(async (req, res) => {
+  const vehicle = await resolveUserOwnedVehicle(getCurrentUserId(req));
+  const routeId = toCleanString(req.body?.routeId);
+  const scheduleId = toCleanString(req.body?.scheduleId || 's1');
+  const travelDate = toCleanString(req.body?.travelDate);
+  if (!routeId || !/^\d{4}-\d{2}-\d{2}$/.test(travelDate)) {
+    throw new ApiError(400, 'routeId and travelDate (YYYY-MM-DD) are required');
+  }
+  return ok(res, await completeTrip({ vehicleId: String(vehicle._id), routeId, scheduleId, travelDate }), 'Trip completed and settled');
+});
+
+export const acceptMyPoolingOfferBooking = asyncHandler(async (req, res) => {
+  const vehicle = await resolveUserOwnedVehicle(getCurrentUserId(req));
+  return ok(res, await acceptBooking({ vehicleId: String(vehicle._id), bookingId: req.params.id }), 'Booking request accepted');
+});
+
+export const rejectMyPoolingOfferBooking = asyncHandler(async (req, res) => {
+  const vehicle = await resolveUserOwnedVehicle(getCurrentUserId(req));
+  return ok(
+    res,
+    await rejectBooking({ vehicleId: String(vehicle._id), bookingId: req.params.id, reason: req.body?.reason }),
+    'Booking request declined and refunded',
+  );
 });

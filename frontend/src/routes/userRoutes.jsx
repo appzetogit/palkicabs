@@ -64,6 +64,7 @@ import {
   UserPoolingConfirm,
   UserPoolingHome,
   UserPoolingList,
+  UserPoolingOfferRide,
   UserPoolingSeats,
   UserReferral,
   UserSubscriptions,
@@ -116,6 +117,7 @@ const userRoutes = (
       <Route path="/taxi/user/events/new" element={<UserEventNew />} />
       <Route path="/taxi/user/events/booking/:id" element={<UserEventBookingDetail />} />
       <Route path="/taxi/user/pooling" element={<UserPoolingHome />} />
+      <Route path="/taxi/user/pooling/offer" element={<UserPoolingOfferRide />} />
       <Route path="/taxi/user/pooling/list" element={<UserPoolingList />} />
       <Route path="/taxi/user/pooling/seats/:id" element={<UserPoolingSeats />} />
       <Route path="/taxi/user/pooling/confirm" element={<UserPoolingConfirm />} />

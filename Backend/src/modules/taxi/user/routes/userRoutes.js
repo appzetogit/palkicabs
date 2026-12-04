@@ -79,6 +79,14 @@ import {
   getMyPoolingBooking,
   quotePoolingBooking,
   cancelMyPoolingBooking,
+  createUserPoolingOffer,
+  getMyPoolingOffers,
+  cancelMyPoolingOffer,
+  startMyPoolingOfferTrip,
+  boardMyPoolingOfferPassenger,
+  completeMyPoolingOfferTrip,
+  acceptMyPoolingOfferBooking,
+  rejectMyPoolingOfferBooking,
 } from '../controllers/poolingController.js';
 import { getAppBootstrap, getAppModules, getGeneralSettingsCategory, getGoodsTypes, getPublicRentalVehicleCatalog, getPublicVehicleTypeCatalog, getPublicLandingContent, getPublicLegalContent, submitWebsiteEnquiry } from '../../admin/controllers/adminController.js';
 import { getPublicCancellationReasons } from '../../admin/controllers/cancellationReasonController.js';
@@ -189,3 +197,11 @@ userRouter.get('/pooling/bookings', authenticate(['user']), asyncHandler(getMyPo
 userRouter.get('/pooling/bookings/:id', authenticate(['user']), asyncHandler(getMyPoolingBooking));
 userRouter.patch('/pooling/bookings/:id/cancel', authenticate(['user']), asyncHandler(cancelMyPoolingBooking));
 userRouter.post('/pooling/quote', authenticate(['user']), asyncHandler(quotePoolingBooking));
+userRouter.post('/pooling/offers', authenticate(['user']), asyncHandler(createUserPoolingOffer));
+userRouter.get('/pooling/offers', authenticate(['user']), asyncHandler(getMyPoolingOffers));
+userRouter.patch('/pooling/offers/:routeId/cancel', authenticate(['user']), asyncHandler(cancelMyPoolingOffer));
+userRouter.post('/pooling/offers/trips/start', authenticate(['user']), asyncHandler(startMyPoolingOfferTrip));
+userRouter.post('/pooling/offers/bookings/:id/accept', authenticate(['user']), asyncHandler(acceptMyPoolingOfferBooking));
+userRouter.post('/pooling/offers/bookings/:id/reject', authenticate(['user']), asyncHandler(rejectMyPoolingOfferBooking));
+userRouter.post('/pooling/offers/bookings/:id/board', authenticate(['user']), asyncHandler(boardMyPoolingOfferPassenger));
+userRouter.post('/pooling/offers/trips/complete', authenticate(['user']), asyncHandler(completeMyPoolingOfferTrip));

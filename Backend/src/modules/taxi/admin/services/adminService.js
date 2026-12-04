@@ -7,6 +7,7 @@ import { invalidateCachedValue } from '../../../../utils/cache.js';
 import { createDefaultAdminState } from '../data/defaultAdminState.js';
 import { Admin } from '../models/Admin.js';
 import { User } from '../../user/models/User.js';
+import { cleanupPoolingForDeletedDriver, cleanupPoolingForDeletedUser } from '../../services/poolingOfferService.js';
 import { UserWallet } from '../../user/models/UserWallet.js';
 import { WalletTransaction } from '../../driver/models/WalletTransaction.js';
 import { AdminBusinessSetting } from '../models/AdminBusinessSetting.js';
@@ -4330,6 +4331,7 @@ export const deleteUser = async (id) => {
   if (!user) {
     throw new ApiError(404, 'User not found');
   }
+  await cleanupPoolingForDeletedUser(user._id);
   return true;
 };
 
@@ -4384,6 +4386,7 @@ export const permanentlyDeleteDeletedUser = async (id) => {
   if (!deleted) {
     throw new ApiError(404, 'Deleted user not found');
   }
+  await cleanupPoolingForDeletedUser(deleted._id);
   return true;
 };
 
@@ -4441,6 +4444,7 @@ export const approveUserDeletionRequest = async (id, adminId) => {
   );
 
   if (!user) throw new ApiError(404, 'Pending user deletion request not found');
+  await cleanupPoolingForDeletedUser(user._id);
   notifyUserAccountDeleted(user._id);
   return serializeUser(user.toObject());
 };
@@ -5345,6 +5349,7 @@ export const approveDriverDeletionRequest = async (id, adminId) => {
   );
 
   if (!driver) throw new ApiError(404, 'Pending driver deletion request not found');
+  await cleanupPoolingForDeletedDriver(driver._id);
 
   const removedDriver = driver.toObject ? driver.toObject() : driver;
 
@@ -5761,6 +5766,7 @@ export const deleteDriver = async (id) => {
   if (!deleted) {
     throw new ApiError(404, 'Driver not found');
   }
+  await cleanupPoolingForDeletedDriver(deleted._id);
   return true;
 };
 
@@ -12713,13 +12719,20 @@ export const getGeneralSettings = async (category) => {
     };
   }
 
-  return {
-    settings: await getProjectedSettingsSection(
-      AdminBusinessSetting,
-      createDefaultBusinessSettings,
-      businessKey,
-    ),
-  };
+  const section = await getProjectedSettingsSection(
+    AdminBusinessSetting,
+    createDefaultBusinessSettings,
+    businessKey,
+  );
+  if (businessKey === 'driver_subscription') {
+    return {
+      settings: {
+        ...(createDefaultBusinessSettings().driver_subscription || {}),
+        ...(section || {}),
+      },
+    };
+  }
+  return { settings: section };
 };
 
 export const updateGeneralSettings = async (category, payload) => {

@@ -2396,8 +2396,16 @@ const DriverHome = () => {
                     </button>
                 </div>
 
-                {/* Right Side: Wallet */}
-                <div className="flex justify-end pointer-events-auto">
+                {/* Right Side: Pooling + Wallet */}
+                <div className="flex items-center justify-end gap-2 pointer-events-auto">
+                    <button
+                        type="button"
+                        onClick={() => navigate('/taxi/driver/pooling')}
+                        className="flex items-center gap-1.5 rounded-full bg-indigo-600 px-3 py-1.5 text-white shadow-xl shadow-indigo-600/20 active:scale-95 transition-all cursor-pointer border border-white/15"
+                    >
+                        <Users size={12} strokeWidth={2.8} />
+                        <span className="text-[12px] font-black tracking-tight">Pooling</span>
+                    </button>
                     <div 
                         onClick={() => navigate('/taxi/driver/wallet')}
                         className="flex items-center gap-1.5 rounded-full bg-black px-3 py-1.5 text-white shadow-xl shadow-black/10 active:scale-95 transition-all cursor-pointer border border-white/10"
