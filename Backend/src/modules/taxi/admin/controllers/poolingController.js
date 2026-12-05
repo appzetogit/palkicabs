@@ -7,6 +7,8 @@ import { Driver } from '../../driver/models/Driver.js';
 import { ApiError } from '../../../../utils/ApiError.js';
 import { asyncHandler } from '../../../../utils/asyncHandler.js';
 import { uploadDataUrl } from '../../../../utils/fileUpload.js';
+import { pauseUserRoutesAndRefund } from '../../services/poolingOfferService.js';
+import { sendPushNotificationToEntities } from '../../services/pushNotificationService.js';
 
 const ok = (res, data, message) => res.status(200).json({ success: true, data, message });
 const created = (res, data, message) => res.status(201).json({ success: true, data, message });
@@ -113,6 +115,11 @@ export const getPoolingVehicles = asyncHandler(async (req, res) => {
     query.status = statusQuery;
   }
 
+  const reviewQuery = String(req.query.approvalStatus ?? '').trim().toLowerCase();
+  if (['pending', 'approved', 'rejected'].includes(reviewQuery)) {
+    query.approvalStatus = reviewQuery;
+  }
+
   if (search) {
     query.$or = [
       { name: { $regex: search, $options: 'i' } },
@@ -176,9 +183,19 @@ export const updatePoolingVehicle = asyncHandler(async (req, res) => {
   const existingVehicle = await PoolingVehicle.findById(req.params.id);
   if (!existingVehicle) throw new ApiError(404, 'Vehicle not found');
 
+  const usable = (v) => v.approve !== false && v.status === 'active' && v.poolingEnabled !== false;
+  const wasUsable = usable(existingVehicle);
   existingVehicle.set(buildAdminPoolingVehiclePayload(req.body, existingVehicle.toObject()));
+  if (existingVehicle.userId && existingVehicle.approve !== false && existingVehicle.approvalStatus !== 'approved' && existingVehicle.status === 'active') {
+    existingVehicle.approvalStatus = 'approved'; // admin enabled it by hand
+  }
   const vehicle = await existingVehicle.save();
   if (!vehicle) throw new ApiError(404, 'Vehicle not found');
+  // A blocked host vehicle must not leave live offers and paid riders behind.
+  if (vehicle.userId && wasUsable && !usable(vehicle)) {
+    await pauseUserRoutesAndRefund(vehicle.userId, 'pool-veh-block');
+    notifyHost(vehicle.userId, 'Vehicle blocked', 'Your pooling vehicle was blocked by admin. Your offers are paused and riders refunded.');
+  }
   return ok(res, serializePoolingVehicle(vehicle), 'Pooling vehicle updated successfully');
 });
 
@@ -188,11 +205,18 @@ export const deletePoolingVehicle = asyncHandler(async (req, res) => {
   return ok(res, null, 'Pooling vehicle deleted successfully');
 });
 
+const notifyHost = (userId, title, body) =>
+  sendPushNotificationToEntities({ userIds: [String(userId)], title, body, data: { type: 'pooling_vehicle' } }).catch(() => {});
+
 export const approvePoolingVehicle = asyncHandler(async (req, res) => {
   const vehicle = await PoolingVehicle.findByIdAndUpdate(
     req.params.id,
     {
       approve: true,
+      approvalStatus: 'approved',
+      rejectionReason: '',
+      reviewedBy: String(req.auth?.sub || ''),
+      reviewedAt: new Date(),
       status: 'active',
       poolingEnabled: true,
     },
@@ -202,8 +226,35 @@ export const approvePoolingVehicle = asyncHandler(async (req, res) => {
   if (!vehicle) {
     throw new ApiError(404, 'Vehicle not found');
   }
+  if (vehicle.userId) notifyHost(vehicle.userId, 'Vehicle approved', 'Your vehicle is approved. You can now offer pooling rides.');
 
   return ok(res, serializePoolingVehicle(vehicle), 'Pooling vehicle approved successfully');
+});
+
+export const rejectPoolingVehicle = asyncHandler(async (req, res) => {
+  const reason = toTrimmedString(req.body?.reason);
+  if (!reason) throw new ApiError(400, 'A rejection reason is required');
+
+  const vehicle = await PoolingVehicle.findByIdAndUpdate(
+    req.params.id,
+    {
+      approve: false,
+      approvalStatus: 'rejected',
+      rejectionReason: reason,
+      reviewedBy: String(req.auth?.sub || ''),
+      reviewedAt: new Date(),
+      status: 'inactive',
+      poolingEnabled: false,
+    },
+    { returnDocument: 'after' },
+  );
+  if (!vehicle) throw new ApiError(404, 'Vehicle not found');
+
+  if (vehicle.userId) {
+    await pauseUserRoutesAndRefund(vehicle.userId, 'pool-veh-reject');
+    notifyHost(vehicle.userId, 'Vehicle rejected', `Your vehicle was rejected: ${reason}`);
+  }
+  return ok(res, serializePoolingVehicle(vehicle), 'Pooling vehicle rejected');
 });
 
 // --- Pooling Bookings ---

@@ -8,13 +8,15 @@ import { UserWallet } from '../models/UserWallet.js';
 import { User } from '../models/User.js';
 import { Driver } from '../../driver/models/Driver.js';
 import { asyncHandler } from '../../../../utils/asyncHandler.js';
+import { uploadDataUrl } from '../../../../utils/fileUpload.js';
 import { ApiError } from '../../../../utils/ApiError.js';
 import { resolveConfiguredGatewayCredentials } from '../../services/paymentGatewayService.js';
 import {
   createPoolingOfferRoute,
   departureTimestamp,
-  ensurePoolingVehicleForUser,
+  isHostVehicleApproved,
   isOfferDeparturePassed,
+  submitPoolingVehicleForUser,
 } from '../../services/poolingOfferService.js';
 import {
   acceptBooking,
@@ -668,12 +670,41 @@ const resolveUserOwnedVehicle = async (userId) => {
   return vehicle;
 };
 
+const assertHostVehicleApproved = (vehicle) => {
+  if (!vehicle) throw new ApiError(403, 'Add your vehicle and wait for admin approval before offering a ride');
+  if (isHostVehicleApproved(vehicle)) return;
+  const state = vehicle.approvalStatus || 'approved';
+  if (state === 'pending') throw new ApiError(403, 'Your vehicle is waiting for admin approval');
+  if (state === 'rejected') throw new ApiError(403, `Your vehicle was rejected${vehicle.rejectionReason ? `: ${vehicle.rejectionReason}` : ''}. Update it and submit again`);
+  throw new ApiError(403, 'Your vehicle is not active for pooling. Please contact support');
+};
+
+export const submitMyPoolingVehicle = asyncHandler(async (req, res) => {
+  const user = await User.findById(getCurrentUserId(req)).lean();
+  if (!user) throw new ApiError(404, 'User not found');
+  const vehicle = await submitPoolingVehicleForUser(user, req.body || {});
+  return ok(res, { vehicle }, vehicle.approvalStatus === 'approved' ? 'Vehicle updated' : 'Vehicle submitted for admin approval');
+});
+
+export const getMyPoolingVehicle = asyncHandler(async (req, res) => {
+  const vehicle = await PoolingVehicle.findOne({ userId: getCurrentUserId(req) }).lean();
+  return ok(res, { vehicle: vehicle ? { ...vehicle, approvalStatus: vehicle.approvalStatus || 'approved' } : null }, 'Vehicle fetched');
+});
+
+export const uploadMyPoolingVehicleImage = asyncHandler(async (req, res) => {
+  const image = req.body?.image;
+  if (!image) throw new ApiError(400, 'Image data is required');
+  const result = await uploadDataUrl({ dataUrl: image, publicIdPrefix: 'pooling-host' });
+  return ok(res, { url: result.secureUrl }, 'Image uploaded');
+});
+
 export const createUserPoolingOffer = asyncHandler(async (req, res) => {
   const userId = getCurrentUserId(req);
   const user = await User.findById(userId).lean();
   if (!user) throw new ApiError(404, 'User not found');
 
-  const vehicle = await ensurePoolingVehicleForUser(user, req.body || {});
+  const vehicle = await PoolingVehicle.findOne({ userId: user._id }).lean();
+  assertHostVehicleApproved(vehicle);
   const route = await createPoolingOfferRoute({
     createdByRole: 'user',
     createdByUserId: user._id,
@@ -787,6 +818,7 @@ export const cancelMyPoolingOffer = asyncHandler(async (req, res) => {
 
 export const startMyPoolingOfferTrip = asyncHandler(async (req, res) => {
   const vehicle = await resolveUserOwnedVehicle(getCurrentUserId(req));
+  assertHostVehicleApproved(vehicle);
   const routeId = toCleanString(req.body?.routeId);
   const scheduleId = toCleanString(req.body?.scheduleId || 's1');
   const travelDate = toCleanString(req.body?.travelDate);

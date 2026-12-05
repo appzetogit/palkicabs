@@ -50,6 +50,23 @@ const poolingVehicleSchema = new mongoose.Schema(
       type: Boolean,
       default: true,
     },
+    // Review state of a user-host vehicle. Rows that predate this field read as
+    // approved, so existing hosts keep working. `approve` is kept in step with it.
+    approvalStatus: {
+      type: String,
+      enum: ['pending', 'approved', 'rejected'],
+      default: 'approved',
+      index: true,
+    },
+    rejectionReason: { type: String, trim: true, default: '' },
+    reviewedBy: { type: String, default: '' },
+    reviewedAt: { type: Date, default: null },
+    documents: {
+      rcImage: { type: String, default: '' },
+      licenseImage: { type: String, default: '' },
+      insuranceImage: { type: String, default: '' },
+      vehicleImages: { type: [String], default: [] },
+    },
     color: {
       type: String,
       trim: true,

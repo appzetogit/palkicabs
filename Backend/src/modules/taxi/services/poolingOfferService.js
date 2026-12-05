@@ -5,6 +5,7 @@ import { PoolingBooking } from '../admin/models/PoolingBooking.js';
 import { PoolingSeatReservation } from '../admin/models/PoolingSeatReservation.js';
 import { UserWallet } from '../user/models/UserWallet.js';
 import { ApiError } from '../../../utils/ApiError.js';
+import { sendPushNotificationToEntities } from './pushNotificationService.js';
 
 const POOLING_VEHICLE_TYPES = new Set(['bike', 'sedan', 'hatchback', 'suv', 'van', 'luxury']);
 
@@ -133,59 +134,100 @@ export const ensurePoolingVehicleForDriver = async (driver, overrides = {}) => {
   });
 };
 
-export const ensurePoolingVehicleForUser = async (user, details = {}) => {
-  const capacity = Math.max(1, Math.min(8, Number(details.capacity || details.seats || 3)));
-  const vehicleName = String(details.vehicleName || details.vehicleModel || `${user.name || 'Rider'}'s Car`).trim();
-  const vehicleModel = String(details.vehicleModel || vehicleName).trim();
+// Fields that change what the vehicle is. Editing one of these on an approved
+// vehicle sends it back for review; colour and photos do not.
+const CRITICAL_VEHICLE_FIELDS = ['vehicleNumber', 'vehicleType', 'capacity'];
+
+const cleanUrl = (v) => String(v || '').trim();
+const cleanDocuments = (input = {}, current = {}) => ({
+  rcImage: cleanUrl(input.rcImage ?? current.rcImage),
+  licenseImage: cleanUrl(input.licenseImage ?? current.licenseImage),
+  insuranceImage: cleanUrl(input.insuranceImage ?? current.insuranceImage),
+  vehicleImages: (Array.isArray(input.vehicleImages) ? input.vehicleImages : current.vehicleImages || [])
+    .map(cleanUrl).filter(Boolean).slice(0, 6),
+});
+
+export const isHostVehicleApproved = (vehicle) =>
+  Boolean(vehicle) &&
+  (vehicle.approvalStatus || 'approved') === 'approved' &&
+  vehicle.approve !== false &&
+  vehicle.status === 'active' &&
+  vehicle.poolingEnabled !== false;
+
+const notifyHost = (userId, title, body) =>
+  sendPushNotificationToEntities({ userIds: [String(userId)], title, body, data: { type: 'pooling_vehicle' } }).catch(() => {});
+
+/**
+ * A user's own vehicle, submitted for admin review. Never creates an offer and
+ * never approves: only the admin approve action can do that.
+ */
+export const submitPoolingVehicleForUser = async (user, details = {}) => {
   const rawNumber = String(details.vehicleNumber || '').trim().toUpperCase();
+  const existing = await PoolingVehicle.findOne({ userId: user._id });
+  const vehicleNumber = rawNumber || existing?.vehicleNumber || '';
+  if (!vehicleNumber) throw new ApiError(400, 'Vehicle number is required');
 
-  let existing = await PoolingVehicle.findOne({ userId: user._id });
-  if (!existing && rawNumber) {
-    const byPlate = await PoolingVehicle.findOne({ vehicleNumber: rawNumber });
-    if (byPlate) {
-      if (byPlate.userId && String(byPlate.userId) !== String(user._id)) {
-        throw new ApiError(409, `Vehicle number ${rawNumber} is already registered by another user`);
-      }
-      if (!byPlate.userId && !byPlate.driverId) {
-        existing = byPlate;
-      }
-    }
+  const taken = await PoolingVehicle.findOne({ vehicleNumber, _id: { $ne: existing?._id } }).select('_id').lean();
+  if (taken) throw new ApiError(409, `Vehicle number ${vehicleNumber} is already registered`);
+
+  const capacity = Math.max(1, Math.min(8, Number(details.capacity || details.seats || existing?.capacity || 3)));
+  const vehicleName = String(details.vehicleName || details.vehicleModel || existing?.name || `${user.name || 'Rider'}'s Car`).trim();
+  const vehicleModel = String(details.vehicleModel || vehicleName).trim();
+  const vehicleType = mapToPoolingVehicleType(details.vehicleType || existing?.vehicleType);
+  const documents = cleanDocuments(details.documents || details, existing?.documents || {});
+  if (!documents.rcImage || !documents.licenseImage) {
+    throw new ApiError(400, 'RC and driving licence photos are required');
   }
 
-  const blueprint = buildSeatBlueprint(capacity);
-  if (existing) {
-    existing.userId = user._id;
-    existing.name = vehicleName;
-    existing.vehicleModel = vehicleModel;
-    if (rawNumber) existing.vehicleNumber = rawNumber;
-    existing.driverName = String(user.name || existing.driverName || '').trim();
-    existing.driverPhone = String(user.phone || existing.driverPhone || '').trim();
-    existing.capacity = capacity;
-    existing.blueprint = blueprint;
-    existing.vehicleType = mapToPoolingVehicleType(details.vehicleType || existing.vehicleType);
-    existing.status = 'active';
-    existing.approve = true;
-    existing.poolingEnabled = true;
-    await existing.save();
-    return existing;
+  if (!existing) {
+    return PoolingVehicle.create({
+      userId: user._id,
+      name: vehicleName,
+      vehicleModel,
+      vehicleNumber,
+      driverName: String(user.name || '').trim(),
+      driverPhone: String(user.phone || '').trim(),
+      color: String(details.color || '').trim(),
+      capacity,
+      vehicleType,
+      blueprint: buildSeatBlueprint(capacity),
+      images: documents.vehicleImages,
+      documents,
+      approvalStatus: 'pending',
+      approve: false,
+      status: 'pending',
+      poolingEnabled: false,
+    });
   }
 
-  const vehicleNumber = rawNumber || `USR-${String(user._id).slice(-6).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
-  return PoolingVehicle.create({
-    userId: user._id,
-    name: vehicleName,
-    vehicleModel,
-    vehicleNumber,
-    driverName: String(user.name || '').trim(),
-    driverPhone: String(user.phone || '').trim(),
-    approve: true,
-    color: String(details.color || '').trim(),
-    capacity,
-    vehicleType: mapToPoolingVehicleType(details.vehicleType),
-    blueprint,
-    status: 'active',
-    poolingEnabled: true,
-  });
+  const wasApproved = isHostVehicleApproved(existing);
+  const critical = vehicleNumber !== existing.vehicleNumber || vehicleType !== existing.vehicleType || capacity !== Number(existing.capacity);
+  existing.name = vehicleName;
+  existing.vehicleModel = vehicleModel;
+  existing.vehicleNumber = vehicleNumber;
+  existing.color = String(details.color ?? existing.color ?? '').trim();
+  existing.capacity = capacity;
+  existing.blueprint = buildSeatBlueprint(capacity);
+  existing.vehicleType = vehicleType;
+  existing.driverName = String(user.name || existing.driverName || '').trim();
+  existing.driverPhone = String(user.phone || existing.driverPhone || '').trim();
+  existing.documents = documents;
+  existing.images = documents.vehicleImages;
+
+  // Approved + minor edit: stays approved. Anything else goes back to review,
+  // but a block (inactive) is never lifted by an edit.
+  const needsReview = existing.approvalStatus === 'rejected' || existing.approvalStatus === 'pending' || (wasApproved && critical);
+  const blocked = existing.status === 'inactive' && existing.approvalStatus !== 'rejected';
+  if (needsReview && !blocked) {
+    existing.approvalStatus = 'pending';
+    existing.approve = false;
+    existing.status = 'pending';
+    existing.poolingEnabled = false;
+    existing.rejectionReason = '';
+  }
+  await existing.save();
+  if (wasApproved && needsReview) await pauseUserRoutesAndRefund(user._id, 'pool-veh-edit');
+  return existing;
 };
 
 export const createPoolingOfferRoute = async ({
@@ -314,13 +356,8 @@ export const isOfferDeparturePassed = (route, graceMinutes = 0) => {
   return Date.now() > dep + Math.max(0, Number(graceMinutes || 0)) * 60000;
 };
 
-export const cleanupPoolingForDeletedUser = async (userId) => {
-  if (!userId) return;
-  await PoolingVehicle.updateMany(
-    { userId },
-    { $set: { status: 'inactive', approve: false, poolingEnabled: false } },
-  );
-
+/** Pauses every active offer of a host and refunds open bookings to riders' wallets. */
+export const pauseUserRoutesAndRefund = async (userId, refPrefix = 'pool-user-del') => {
   const routes = await PoolingRoute.find({ createdByUserId: userId, createdByRole: 'user' }).select('_id').lean();
   const routeIds = routes.map((r) => r._id);
   if (routeIds.length > 0) {
@@ -359,7 +396,7 @@ export const cleanupPoolingForDeletedUser = async (userId) => {
                 kind: 'credit',
                 amount: Number(b.fare || 0),
                 title: `Pooling refund (${b.bookingId})`,
-                referenceKey: `pool-user-del-${b._id}`,
+                referenceKey: `${refPrefix}-${b._id}`,
               },
             },
             $setOnInsert: { userId: b.user },
@@ -369,6 +406,16 @@ export const cleanupPoolingForDeletedUser = async (userId) => {
       }
     }
   }
+};
+
+
+export const cleanupPoolingForDeletedUser = async (userId) => {
+  if (!userId) return;
+  await PoolingVehicle.updateMany(
+    { userId },
+    { $set: { status: 'inactive', approve: false, poolingEnabled: false } },
+  );
+  await pauseUserRoutesAndRefund(userId);
 };
 
 export const cleanupPoolingForDeletedDriver = async (driverId) => {

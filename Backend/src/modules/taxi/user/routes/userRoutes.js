@@ -83,6 +83,9 @@ import {
   getMyPoolingOffers,
   cancelMyPoolingOffer,
   startMyPoolingOfferTrip,
+  submitMyPoolingVehicle,
+  getMyPoolingVehicle,
+  uploadMyPoolingVehicleImage,
   boardMyPoolingOfferPassenger,
   completeMyPoolingOfferTrip,
   acceptMyPoolingOfferBooking,
@@ -197,6 +200,9 @@ userRouter.get('/pooling/bookings', authenticate(['user']), asyncHandler(getMyPo
 userRouter.get('/pooling/bookings/:id', authenticate(['user']), asyncHandler(getMyPoolingBooking));
 userRouter.patch('/pooling/bookings/:id/cancel', authenticate(['user']), asyncHandler(cancelMyPoolingBooking));
 userRouter.post('/pooling/quote', authenticate(['user']), asyncHandler(quotePoolingBooking));
+userRouter.post('/pooling/vehicle', authenticate(['user']), asyncHandler(submitMyPoolingVehicle));
+userRouter.get('/pooling/vehicle', authenticate(['user']), asyncHandler(getMyPoolingVehicle));
+userRouter.post('/pooling/vehicle/upload-image', authenticate(['user']), asyncHandler(uploadMyPoolingVehicleImage));
 userRouter.post('/pooling/offers', authenticate(['user']), asyncHandler(createUserPoolingOffer));
 userRouter.get('/pooling/offers', authenticate(['user']), asyncHandler(getMyPoolingOffers));
 userRouter.patch('/pooling/offers/:routeId/cancel', authenticate(['user']), asyncHandler(cancelMyPoolingOffer));
