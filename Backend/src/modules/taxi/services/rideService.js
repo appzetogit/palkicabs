@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import { ApiError } from '../../../utils/ApiError.js';
 import { getOrLoadCachedValue } from '../../../utils/cache.js';
@@ -2182,7 +2183,41 @@ export const saveParcelProof = async ({ rideId, driverId, stage, imageUrl }) => 
   return ride;
 };
 
-export const updateRideLifecycle = async ({ rideId, driverId, nextStatus, paymentMethod, collectedVia }) => {
+const OTP_MAX_ATTEMPTS = 5;
+const OTP_LOCK_MS = 5 * 60 * 1000;
+
+/// The rider's PIN is checked here, on the server. The apps used to compare it
+/// themselves, so a driver could start (or complete) a trip with any PIN.
+const assertStartOtp = async (ride, enteredOtp) => {
+  const expected = String(ride.otp || '');
+  if (!/^\d{4}$/.test(expected)) return; // ride has no PIN (older rides)
+
+  const locked = ride.otpFailedAttempts >= OTP_MAX_ATTEMPTS
+    && ride.otpLastFailedAt && Date.now() - new Date(ride.otpLastFailedAt).getTime() < OTP_LOCK_MS;
+  if (locked) throw new ApiError(429, 'Too many wrong PINs. Try again in a few minutes');
+
+  const entered = String(enteredOtp ?? '').trim();
+  const a = Buffer.from(entered.padEnd(4, ' ').slice(0, 4));
+  const b = Buffer.from(expected);
+  if (entered.length === 4 && crypto.timingSafeEqual(a, b)) {
+    if (ride.otpFailedAttempts) await Ride.updateOne({ _id: ride._id }, { $set: { otpFailedAttempts: 0 } });
+    return;
+  }
+
+  // Count atomically; a lapsed lock window starts the count over.
+  await Ride.updateOne(
+    { _id: ride._id },
+    [{ $set: {
+      otpFailedAttempts: { $cond: [
+        { $lt: [{ $subtract: ['$$NOW', { $ifNull: ['$otpLastFailedAt', new Date(0)] }] }, OTP_LOCK_MS] },
+        { $add: [{ $ifNull: ['$otpFailedAttempts', 0] }, 1] }, 1] },
+      otpLastFailedAt: '$$NOW',
+    } }],
+  );
+  throw new ApiError(400, entered ? 'Wrong PIN. Ask the passenger again.' : 'The rider PIN is required to start the trip');
+};
+
+export const updateRideLifecycle = async ({ rideId, driverId, nextStatus, paymentMethod, collectedVia, otp }) => {
   const config = rideStatusConfig[nextStatus];
 
   if (!config) {
@@ -2199,6 +2234,17 @@ export const updateRideLifecycle = async ({ rideId, driverId, nextStatus, paymen
 
   if (!config.allowedCurrent.includes(ride.liveStatus)) {
     throw new ApiError(409, `Ride cannot move from ${ride.liveStatus} to ${nextStatus}`);
+  }
+
+  // First start needs the rider's PIN. A repeat 'started' on a trip already
+  // running stays a harmless no-op so a retried request does not fail.
+  if (nextStatus === RIDE_LIVE_STATUS.STARTED && ride.liveStatus !== RIDE_LIVE_STATUS.STARTED) {
+    await assertStartOtp(ride, otp);
+  }
+
+  // Completing a trip that was never started would sidestep the PIN above.
+  if (nextStatus === RIDE_LIVE_STATUS.COMPLETED && !ride.startedAt && /^\d{4}$/.test(String(ride.otp || ''))) {
+    throw new ApiError(409, 'Start the trip with the rider PIN before completing it');
   }
 
   ride.liveStatus = nextStatus;
