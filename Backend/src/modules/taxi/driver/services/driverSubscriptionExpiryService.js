@@ -1,5 +1,5 @@
 import { DriverSubscription } from '../models/DriverSubscription.js';
-import { getActiveDriverSubscription } from './driverSubscriptionService.js';
+import { getActiveDriverSubscription, isSubscriptionEnabled, resolveDriverSubscriptionSettings } from './driverSubscriptionService.js';
 import { syncDriverWalletBlockedFlag } from './walletService.js';
 import { sendPushNotificationToEntities } from '../../services/pushNotificationService.js';
 
@@ -47,11 +47,16 @@ export const sweepExpiredDriverSubscriptions = async () => {
       // The pass was waiving the wallet minimum; now it counts again.
       await syncDriverWalletBlockedFlag(row.driverId);
 
+      // Admin may have switched subscriptions off while this pass was running:
+      // the driver is simply back on per-trip commission, nothing to buy.
+      const subscriptionsOn = isSubscriptionEnabled(await resolveDriverSubscriptionSettings());
       const wasTrial = row.paymentMethod === 'trial';
       await sendPushNotificationToEntities({
         driverIds: [String(row.driverId)],
         title: wasTrial ? 'Your free trial has ended' : 'Your subscription has ended',
-        body: 'Activate your Daily Subscription to keep receiving ride requests.',
+        body: subscriptionsOn
+          ? 'Activate your Daily Subscription to keep receiving ride requests.'
+          : 'Your pass has ended. Trips are now on per-trip commission.',
         data: { type: 'subscription_expired', ...(wasTrial ? { trial: 'true' } : {}) },
       });
     } catch (error) {
