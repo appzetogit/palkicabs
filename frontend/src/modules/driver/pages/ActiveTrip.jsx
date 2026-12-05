@@ -1811,9 +1811,29 @@ const ActiveTrip = () => {
             // Fall back to the currently hydrated OTP if the refresh request fails.
         }
 
-        if (String(enteredOtp) !== resolvedExpectedOtp) {
+        // The server checks the PIN; this only saves a round trip on an obvious typo.
+        if (resolvedExpectedOtp && String(enteredOtp) !== resolvedExpectedOtp) {
             setOtpError('Wrong PIN. Ask the passenger again.');
             return;
+        }
+
+        // Start on the server first: it is the one that decides if the PIN is right.
+        if (rideId) {
+            try {
+                const driverToken = getLocalDriverToken();
+                await api.patch(
+                    `/rides/${rideId}/status`,
+                    { status: 'started', otp: String(enteredOtp) },
+                    withDriverAuthorization(driverToken),
+                );
+            } catch (error) {
+                const status = error?.response?.status;
+                setOtpError(
+                    error?.response?.data?.message
+                    || (status === 400 ? 'Wrong PIN. Ask the passenger again.' : 'Could not start the trip. Check your connection and try again.'),
+                );
+                return;
+            }
         }
 
         setOtpError('');
@@ -1836,19 +1856,6 @@ const ActiveTrip = () => {
         if (optimisticSnapshot) {
             writeStoredActiveTripSnapshot(optimisticSnapshot);
             setHydratedTripState(optimisticSnapshot);
-        }
-
-        try {
-            if (rideId) {
-                const driverToken = getLocalDriverToken();
-                await api.patch(
-                    `/rides/${rideId}/status`,
-                    { status: 'started' },
-                    withDriverAuthorization(driverToken),
-                );
-            }
-        } catch {
-            // Keep the optimistic local state; socket/live hydration will reconcile when available.
         }
 
         publishRideStatus('started');
