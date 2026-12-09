@@ -63,14 +63,13 @@ const normalizeRole = (role) => {
 const hashOtp = (otp) => crypto.createHash('sha256').update(String(otp)).digest('hex');
 const getVisibleOtp = (otp) => (process.env.NODE_ENV !== 'production' ? String(otp) : null);
 const isTruthy = (value) => ['1', 'true', 'yes', 'on'].includes(String(value || '').trim().toLowerCase());
-const TEST_LOGIN_OTP_PHONE = '6268423925';
+// No built-in test number: only STATIC_OTP_PHONE / DEMO_LOGIN_PHONES get a fixed OTP.
+const TEST_LOGIN_OTP_PHONE = '';
 const TEST_LOGIN_OTP_CODE = '0000';
 // Specific driver phones that always log in with a fixed OTP, independent of
 // the single staticOtpPhone/Code env pair above - e.g. a number that can't
 // reliably receive SMS.
-const FIXED_OTP_BY_PHONE = {
-  '7470311228': '1234',
-};
+const FIXED_OTP_BY_PHONE = {};
 const getStaticDriverOtpConfig = () => ({
   phone: normalizePhone(env.sms?.staticOtpPhone || TEST_LOGIN_OTP_PHONE),
   otp: String(env.sms?.staticOtpCode || TEST_LOGIN_OTP_CODE).trim(),

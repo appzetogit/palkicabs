@@ -26,7 +26,8 @@ const generateOtp = () => String(Math.floor(1000 + Math.random() * 9000));
 const hashOtp = (otp) => crypto.createHash('sha256').update(String(otp)).digest('hex');
 const getVisibleOtp = (otp) => (process.env.NODE_ENV !== 'production' ? String(otp) : null);
 const isTruthy = (value) => ['1', 'true', 'yes', 'on'].includes(String(value || '').trim().toLowerCase());
-const TEST_LOGIN_OTP_PHONE = '7610416911';
+// No built-in test number: only STATIC_OTP_PHONE / DEMO_LOGIN_PHONES get a fixed OTP.
+const TEST_LOGIN_OTP_PHONE = '';
 const TEST_LOGIN_OTP_CODE = '0000';
 const getStaticUserOtpConfig = () => ({
   phone: normalizeUserPhone(env.sms?.staticOtpPhone || TEST_LOGIN_OTP_PHONE),

@@ -3,12 +3,14 @@ import { env } from '../../../../config/env.js';
 import { ApiError } from '../../../../utils/ApiError.js';
 import { PoolingVehicle } from '../../admin/models/PoolingVehicle.js';
 import { sendOtpSms } from '../../services/smsService.js';
+import { resolveDemoOtpForPhone } from '../../services/demoLoginService.js';
 import { signAccessToken } from './authService.js';
 import { PoolingDriverOnboardingSession } from '../models/PoolingDriverOnboardingSession.js';
 
 const OTP_TTL_MS = 10 * 60 * 1000;
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
-const TEST_LOGIN_OTP_PHONE = '6268423925';
+// No built-in test number: only STATIC_OTP_PHONE / DEMO_LOGIN_PHONES get a fixed OTP.
+const TEST_LOGIN_OTP_PHONE = '';
 const TEST_LOGIN_OTP_CODE = '0000';
 
 const VEHICLE_TYPES = new Set(['bike', 'hatchback', 'sedan', 'suv', 'van', 'luxury']);
@@ -51,6 +53,11 @@ const resolveDriverLoginOtpForPhone = (phone) => {
 
   if (staticOtpConfig.phone && staticOtpConfig.otp && normalizedPhone === staticOtpConfig.phone) {
     return { otp: staticOtpConfig.otp, isStatic: true };
+  }
+
+  const demoOtp = resolveDemoOtpForPhone(normalizedPhone);
+  if (demoOtp) {
+    return { otp: demoOtp, isStatic: true };
   }
 
   return { otp: generateOtp(), isStatic: false };

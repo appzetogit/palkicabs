@@ -31,6 +31,7 @@ import {
 } from './loginOtpService.js';
 import { findZoneByPickup } from './locationService.js';
 import { sendOtpSms } from '../../services/smsService.js';
+import { resolveDemoOtpForPhone } from '../../services/demoLoginService.js';
 import {
   verifyDrivingLicenseWithRecharge,
   verifyRcWithRecharge,
@@ -395,6 +396,11 @@ const resolveDriverOnboardingOtpForPhone = (phone) => {
       otp: staticOtpConfig.otp,
       isStatic: true,
     };
+  }
+
+  const demoOtp = resolveDemoOtpForPhone(normalizedPhone);
+  if (demoOtp) {
+    return { otp: demoOtp, isStatic: true };
   }
 
   return {

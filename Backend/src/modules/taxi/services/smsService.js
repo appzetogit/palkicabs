@@ -4,8 +4,11 @@ import { AdminBusinessSetting } from '../admin/models/AdminBusinessSetting.js';
 
 // Only pushsms.aspx matches DLT templates; /api/mt/SendSMS returns 006.
 const SMS_INDIA_HUB_ENDPOINT = 'http://cloud.smsindiahub.in/vendorsms/pushsms.aspx';
-const DLT_TEMPLATE_TEXT =
-  'Welcome to the ##var## powered by Appzeto.Your OTP for registration is ##var##.BGADEC';
+// Must match the DLT-approved template word for word (SMSIndiaHub > Manage
+// Template). Override with SMS_INDIA_HUB_DLT_TEMPLATE_TEXT if it is re-approved.
+// Slots, in order: app name, "powered by" name, OTP.
+const DEFAULT_DLT_TEMPLATE_TEXT =
+  'Welcome to ##var##, powered by ##var##. Your OTP for registration ##var##. This OTP is valid for 10 minutes. Please do not share it with anyone.BGADPL';
 const DEFAULT_BRAND_NAME = 'App';
 
 const isTruthy = (value) => ['1', 'true', 'yes', 'on'].includes(String(value || '').trim().toLowerCase());
@@ -125,8 +128,14 @@ const getConfiguredBrandName = async () => {
   }
 };
 
-const renderOtpMessage = ({ appName, otp }) =>
-  DLT_TEMPLATE_TEXT.replace('##var##', String(appName)).replace('##var##', String(otp));
+const renderOtpMessage = ({ appName, otp }) => {
+  const template = readValue(process.env.SMS_INDIA_HUB_DLT_TEMPLATE_TEXT, DEFAULT_DLT_TEMPLATE_TEXT);
+  const poweredBy = readValue(process.env.SMS_POWERED_BY, appName);
+  // A 2-slot template is "brand, OTP"; the current 3-slot one adds "powered by".
+  const values = (template.match(/##var##/g) || []).length >= 3 ? [appName, poweredBy, otp] : [appName, otp];
+  let index = 0;
+  return template.replace(/##var##/g, () => String(values[index++] ?? ''));
+};
 
 const isSuccessfulProviderResponse = (response, responseText) => {
   const parsed = parseProviderResponse(responseText);
