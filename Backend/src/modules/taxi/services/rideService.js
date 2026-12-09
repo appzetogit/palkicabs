@@ -2213,6 +2213,7 @@ const assertStartOtp = async (ride, enteredOtp) => {
         { $add: [{ $ifNull: ['$otpFailedAttempts', 0] }, 1] }, 1] },
       otpLastFailedAt: '$$NOW',
     } }],
+    { updatePipeline: true },
   );
   throw new ApiError(400, entered ? 'Wrong PIN. Ask the passenger again.' : 'The rider PIN is required to start the trip');
 };
