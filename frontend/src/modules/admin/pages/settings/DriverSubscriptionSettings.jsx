@@ -70,6 +70,15 @@ const when = (value) => (value ? new Date(value).toLocaleString('en-IN', { dateS
 const VEHICLE_CLASSES = ['bike', 'auto', 'car'];
 const METHOD_LABELS = { trial: 'Free trial', bonus: 'Joining bonus', wallet: 'Wallet', razorpay: 'Online', phonepe: 'Online', admin: 'Admin' };
 
+const DURATIONS = [
+  { days: 1, label: '1 day (daily)' },
+  { days: 7, label: '7 days (weekly)' },
+  { days: 30, label: '30 days (monthly)' },
+];
+const durationLabel = (days) => DURATIONS.find((item) => item.days === Number(days))?.label || `${days} days`;
+const durationOptions = (current) =>
+  DURATIONS.some((item) => item.days === Number(current)) ? DURATIONS : [...DURATIONS, { days: Number(current), label: `${current} days` }];
+
 const inputClass = 'bg-white border border-gray-200 rounded-lg py-2 px-3 text-sm outline-none focus:border-yellow-400';
 
 /**
@@ -86,6 +95,7 @@ const PlanRow = ({ plan, onSaved, onRemove }) => {
     setDraft({
       name: plan.name || '',
       amount: String(plan.amount ?? ''),
+      duration: String(plan.duration || 1),
       vehicle_classes: [...(plan.vehicle_classes || [])],
       free_trial_enabled: Boolean(plan.free_trial_enabled),
       free_trial_days: String(plan.free_trial_days || 7),
@@ -117,6 +127,7 @@ const PlanRow = ({ plan, onSaved, onRemove }) => {
       await api.patch(`/admin/driver-subscriptions/plans/${plan._id}`, {
         name: draft.name.trim(),
         amount: Number(draft.amount),
+        duration: Number(draft.duration) || 1,
         vehicle_classes: draft.vehicle_classes,
         free_trial_enabled: draft.free_trial_enabled,
         free_trial_days: draft.free_trial_enabled ? days : Math.max(0, days || 0),
@@ -145,7 +156,7 @@ const PlanRow = ({ plan, onSaved, onRemove }) => {
             )}
           </p>
           <p className="text-xs text-gray-500 mt-0.5">
-            {money(plan.amount)} per day ·{' '}
+            {money(plan.amount)} for {durationLabel(plan.duration || 1)} ·{' '}
             {(plan.vehicle_classes || []).length ? plan.vehicle_classes.join(', ') : 'all vehicle types'}
           </p>
         </div>
@@ -179,7 +190,7 @@ const PlanRow = ({ plan, onSaved, onRemove }) => {
           <input value={draft.name} onChange={(event) => setDraft({ ...draft, name: event.target.value })} className={inputClass} />
         </div>
         <div>
-          <label className="text-xs font-semibold text-gray-600 block mb-1">Price per day</label>
+          <label className="text-xs font-semibold text-gray-600 block mb-1">Price (for the whole validity)</label>
           <input
             type="number"
             min="0"
@@ -187,6 +198,12 @@ const PlanRow = ({ plan, onSaved, onRemove }) => {
             onChange={(event) => setDraft({ ...draft, amount: event.target.value })}
             className={`w-28 ${inputClass}`}
           />
+        </div>
+        <div>
+          <label className="text-xs font-semibold text-gray-600 block mb-1">Validity</label>
+          <select value={draft.duration} onChange={(event) => setDraft({ ...draft, duration: event.target.value })} className={inputClass}>
+            {durationOptions(draft.duration).map((item) => <option key={item.days} value={item.days}>{item.label}</option>)}
+          </select>
         </div>
         <div>
           <label className="text-xs font-semibold text-gray-600 block mb-1">Covers</label>
@@ -260,7 +277,7 @@ const DriverSubscriptionSettings = () => {
   const [settings, setSettings] = useState({});
   const [plans, setPlans] = useState([]);
   const [payments, setPayments] = useState({ results: [], total: 0, collected: 0 });
-  const [newPlan, setNewPlan] = useState({ name: '', amount: '', vehicle_classes: [] });
+  const [newPlan, setNewPlan] = useState({ name: '', amount: '', duration: '1', vehicle_classes: [] });
   const [editingPass, setEditingPass] = useState(null);
 
   const load = useCallback(async () => {
@@ -312,10 +329,10 @@ const DriverSubscriptionSettings = () => {
       await api.post('/admin/driver-subscriptions/plans/create', {
         name: newPlan.name.trim(),
         amount: Number(newPlan.amount),
-        duration: 1,
+        duration: Number(newPlan.duration) || 1,
         vehicle_classes: newPlan.vehicle_classes,
       });
-      setNewPlan({ name: '', amount: '', vehicle_classes: [] });
+      setNewPlan({ name: '', amount: '', duration: '1', vehicle_classes: [] });
       toast.success('Plan added');
       load();
     } catch (error) {
@@ -493,7 +510,7 @@ const DriverSubscriptionSettings = () => {
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-gray-600 block mb-1">Price per day</label>
+              <label className="text-xs font-semibold text-gray-600 block mb-1">Price (for the whole validity)</label>
               <input
                 type="number"
                 value={newPlan.amount}
@@ -501,6 +518,16 @@ const DriverSubscriptionSettings = () => {
                 placeholder="29"
                 className="w-28 bg-white border border-gray-200 rounded-lg py-2 px-3 text-sm outline-none focus:border-yellow-400"
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-gray-600 block mb-1">Validity</label>
+              <select
+                value={newPlan.duration}
+                onChange={(event) => setNewPlan({ ...newPlan, duration: event.target.value })}
+                className="bg-white border border-gray-200 rounded-lg py-2 px-3 text-sm outline-none focus:border-yellow-400"
+              >
+                {DURATIONS.map((item) => <option key={item.days} value={item.days}>{item.label}</option>)}
+              </select>
             </div>
             <div>
               <label className="text-xs font-semibold text-gray-600 block mb-1">Covers</label>
