@@ -47,6 +47,10 @@ export const resolveDriverSubscriptionSettings = async () => {
   };
 };
 
+/// How many days a plan's pass lasts. Daily is the default; weekly is 7 and
+/// monthly 30. Anything missing or invalid counts as one day.
+export const planDays = (plan) => Math.min(365, Math.max(1, Math.floor(Number(plan?.duration) || 1)));
+
 export const isSubscriptionEnabled = (settings) => settings.mode === 'subscription_only' || settings.mode === 'both';
 
 /**
@@ -162,12 +166,20 @@ export const listPlansForDriver = async (driver) => {
 
   // 'highest' means the dearest plan covering any of their vehicles - a driver
   // with both an auto and a cab pays the cab price and may drive both.
+  // The rule is applied within each validity (daily, weekly, monthly): a driver
+  // must still be able to choose between a day, a week and a month.
+  const byDuration = (a, b) => planDays(a) - planDays(b) || Number(a.amount) - Number(b.amount);
   if (settings.multiVehicleRule === 'highest' && matching.length > 1) {
-    const dearest = matching.reduce((best, plan) => (Number(plan.amount) > Number(best.amount) ? plan : best));
-    return { settings, classes, plans: [dearest] };
+    const dearestPerDuration = new Map();
+    for (const plan of matching) {
+      const key = planDays(plan);
+      const best = dearestPerDuration.get(key);
+      if (!best || Number(plan.amount) > Number(best.amount)) dearestPerDuration.set(key, plan);
+    }
+    return { settings, classes, plans: [...dearestPerDuration.values()].sort(byDuration) };
   }
 
-  return { settings, classes, plans: matching.sort((a, b) => Number(a.amount) - Number(b.amount)) };
+  return { settings, classes, plans: matching.sort(byDuration) };
 };
 
 export const getDriverSubscriptionStatus = async (driverId) => {
@@ -219,6 +231,7 @@ export const getDriverSubscriptionStatus = async (driverId) => {
       name: plan.name || 'Daily Subscription',
       description: plan.description || '',
       amount: Number(plan.amount || 0),
+      durationDays: planDays(plan),
       vehicleClasses: (plan.vehicle_classes || []).map((value) => String(value).toLowerCase()),
       howItWorks: plan.how_it_works || '',
     })),
@@ -265,7 +278,11 @@ export const purchaseDriverSubscription = async ({ driverId, planId, paymentMeth
   }
 
   const amount = Number(plan.amount || 0);
-  const { startsAt, expiresAt } = getCycleWindow(settings);
+  const window = getCycleWindow(settings);
+  const days = planDays(plan);
+  // A weekly pass runs 7 cycles from the current cycle's start, a monthly one 30.
+  const startsAt = window.startsAt;
+  const expiresAt = new Date(window.expiresAt.getTime() + (days - 1) * 24 * 60 * 60 * 1000);
 
   const record = {
     driverId: driver._id,
@@ -310,7 +327,7 @@ export const purchaseDriverSubscription = async ({ driverId, planId, paymentMeth
         driverId: driver._id,
         amount: -amount,
         type: 'subscription_purchase',
-        description: `Daily Subscription purchased - ${plan.name || 'Daily Pass'}`,
+        description: `${days}-day subscription purchased - ${plan.name || 'Pass'}`,
         metadata: { subscriptionId: row._id, planId: plan._id, planName: plan.name },
         session,
       });
@@ -352,7 +369,8 @@ export const purchaseDriverSubscriptionFromJoiningBonus = async ({ driverId, bon
   const { plans } = await listPlansForDriver(driver.toObject());
   // Plans sort cheapest-first; with no vehicle picked yet to disambiguate,
   // the cheapest plan the bonus can afford covers the most days.
-  const plan = plans[0];
+  // Only a daily plan is priced per day; a weekly or monthly one is not spent in whole days.
+  const plan = plans.find((item) => planDays(item) === 1);
   if (!plan) return null;
 
   const amountPerDay = Number(plan.amount || 0);
