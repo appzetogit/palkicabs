@@ -29,6 +29,9 @@ systemctl enable --now redis-server
 cp "$APP/deploy/nginx/$DOMAIN.conf" "/etc/nginx/sites-available/$DOMAIN.conf"
 ln -sf "/etc/nginx/sites-available/$DOMAIN.conf" "/etc/nginx/sites-enabled/$DOMAIN.conf"
 rm -f /etc/nginx/sites-enabled/default
+# websockets hold a connection each; the default 768 per worker is the first limit hit
+sed -i 's/worker_connections 768;/worker_connections 4096;/' /etc/nginx/nginx.conf
+grep -q worker_rlimit_nofile /etc/nginx/nginx.conf || sed -i '/^worker_processes/a worker_rlimit_nofile 65535;' /etc/nginx/nginx.conf
 nginx -t && systemctl enable --now nginx && systemctl reload nginx
 
 # firewall
