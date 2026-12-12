@@ -5,6 +5,13 @@ const inflightLoads = new Map();
 
 const nowMs = () => Date.now();
 
+// Entries are otherwise only removed when read again, so one-off keys would pile up in memory.
+setInterval(() => {
+  for (const [key, entry] of localCache) {
+    if (entry.expiresAt <= nowMs()) localCache.delete(key);
+  }
+}, 10 * 60 * 1000).unref();
+
 const readLocalEntry = (key) => {
   const entry = localCache.get(key);
   if (!entry) {

@@ -65,6 +65,7 @@ export const PlacePicker = ({ label, value, onPick }) => {
   const [busy, setBusy] = useState(false);
   const svc = useRef(null);
   const places = useRef(null);
+  const session = useRef(null);
   const timer = useRef(null);
 
   useEffect(() => { setText(value?.address || ''); }, [value?.address]);
@@ -79,7 +80,9 @@ export const PlacePicker = ({ label, value, onPick }) => {
     window.clearTimeout(timer.current);
     if (!svc.current || q.trim().length < 3) { setResults([]); return; }
     timer.current = window.setTimeout(() => {
-      svc.current.getPlacePredictions({ input: q, componentRestrictions: { country: 'in' } }, (list, status) => {
+      // A session token bills the typing plus the final pick as one request.
+      session.current = session.current || new window.google.maps.places.AutocompleteSessionToken();
+      svc.current.getPlacePredictions({ input: q, componentRestrictions: { country: 'in' }, sessionToken: session.current }, (list, status) => {
         setResults(status === 'OK' ? (list || []).slice(0, 5).map((p) => ({ id: p.place_id, title: p.structured_formatting?.main_text || p.description, address: p.description })) : []);
       });
     }, 300);
@@ -87,7 +90,8 @@ export const PlacePicker = ({ label, value, onPick }) => {
 
   const choose = (r) => {
     setBusy(true);
-    places.current.getDetails({ placeId: r.id, fields: ['formatted_address', 'geometry.location'] }, (place, status) => {
+    places.current.getDetails({ placeId: r.id, fields: ['formatted_address', 'geometry.location'], sessionToken: session.current }, (place, status) => {
+      session.current = null;
       setBusy(false);
       const loc = place?.geometry?.location;
       if (status !== 'OK' || !loc) return;

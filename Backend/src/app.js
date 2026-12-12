@@ -19,11 +19,15 @@ app.use(
 );
   app.use(express.json({ limit: '25mb' }));
   app.use(express.urlencoded({ extended: true })); 
-  app.use(morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'));
+  // In production nginx already logs every request; here only failures are worth the disk and CPU.
+  app.use(env.nodeEnv === 'production'
+    ? morgan('combined', { skip: (_req, res) => res.statusCode < 400 })
+    : morgan('dev'));
 
   const __filename = fileURLToPath(import.meta.url);
   const __dirname = path.dirname(__filename);
-  app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
+  // Upload names are unique per file, so browsers can keep them.
+  app.use("/uploads", express.static(path.join(__dirname, "../uploads"), { maxAge: "30d" }));
 
   app.get('/health', (_req, res) => {
     res.json({ success: true, message: 'Taxi backend is healthy' });

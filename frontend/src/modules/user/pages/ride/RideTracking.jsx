@@ -8,7 +8,7 @@ import { socketService } from '../../../../shared/api/socket';
 import api from '../../../../shared/api/axiosInstance';
 import { BACKEND_ORIGIN } from '../../../../shared/api/runtimeConfig';
 import { subscribeRideRealtime } from '../../../../shared/services/rideRealtime';
-import { computeDrivingRoute } from '../../../../shared/utils/googleRoutes';
+import { computeDrivingRoute, distanceToPathMeters } from '../../../../shared/utils/googleRoutes';
 import { clearCurrentRide, getCurrentRide, saveCurrentRide } from '../../services/currentRideService';
 import carIcon from '../../../../assets/icons/car.png';
 import bikeIcon from '../../../../assets/icons/bike.png';
@@ -22,8 +22,8 @@ const TERMINAL_STATUSES = new Set(['completed', 'cancelled', 'delivered']);
 const ACTIVE_RIDE_VALIDATE_MS = 4000;
 const COMPLETED_TRACKING_STATUSES = new Set(['completed', 'delivered']);
 const POST_RIDE_REDIRECT_STATUSES = new Set(['arrived', 'completed', 'delivered']);
-const ROUTE_REFRESH_MIN_DISTANCE_METERS = 30;
-const ROUTE_REFRESH_MIN_INTERVAL_MS = 4000;
+const ROUTE_OFF_PATH_METERS = 60;
+const ROUTE_REFRESH_MIN_INTERVAL_MS = 15000;
 const ROUTE_PROGRESS_CAPTURE_METERS = 40;
 const ROUTE_DESTINATION_CHANGE_METERS = 15;
 const MAX_ROUTE_CACHE_ENTRIES = 120;
@@ -1179,11 +1179,11 @@ const RideTracking = () => {
     const lastResolvedRoute = lastResolvedRouteRef.current;
     const destinationChanged = !lastResolvedRoute.destination ||
       getDistanceMeters(lastResolvedRoute.destination, activeDestination) > ROUTE_DESTINATION_CHANGE_METERS;
-    const movedEnough = !lastResolvedRoute.origin ||
-      getDistanceMeters(lastResolvedRoute.origin, driverPosition) > ROUTE_REFRESH_MIN_DISTANCE_METERS;
     const staleEnough = now - Number(lastResolvedRoute.resolvedAt || 0) >= ROUTE_REFRESH_MIN_INTERVAL_MS;
 
-    if (!destinationChanged && !(movedEnough && staleEnough)) {
+    // Google bills per route request: ask again only for a new destination or a driver who left the route.
+    if (!destinationChanged && !(staleEnough &&
+      distanceToPathMeters(lastResolvedRoute.path, driverPosition) > ROUTE_OFF_PATH_METERS)) {
       return;
     }
 
@@ -1196,18 +1196,20 @@ const RideTracking = () => {
         origin: driverPosition,
         destination: activeDestination,
         resolvedAt: now,
+        path: cachedRoute.routePath,
       };
       return;
     }
 
-    let active = true;
+    const request = { origin: driverPosition, destination: activeDestination, resolvedAt: now, path: null };
+    lastResolvedRouteRef.current = request;
     void (async () => {
       const result = await computeDrivingRoute({
         origin: driverPosition,
         destination: activeDestination,
       });
 
-      if (!active) {
+      if (lastResolvedRouteRef.current !== request) {
         return;
       }
 
@@ -1216,11 +1218,7 @@ const RideTracking = () => {
           routePath: result.path,
           routeError: '',
         });
-        lastResolvedRouteRef.current = {
-          origin: driverPosition,
-          destination: activeDestination,
-          resolvedAt: Date.now(),
-        };
+        request.path = result.path;
         setRoutePath(result.path);
         setRouteError('');
         return;
@@ -1232,18 +1230,10 @@ const RideTracking = () => {
         routePath: fallbackRoute,
         routeError: nextRouteError,
       });
-      lastResolvedRouteRef.current = {
-        origin: driverPosition,
-        destination: activeDestination,
-        resolvedAt: Date.now(),
-      };
+      request.path = fallbackRoute;
       setRoutePath(fallbackRoute);
       setRouteError(nextRouteError);
     })();
-
-    return () => {
-      active = false;
-    };
   }, [activeDestination, driverPosition, hasLiveDriverLocation, isLoaded, isScheduledUpcoming, routePath]);
 
   useEffect(() => {

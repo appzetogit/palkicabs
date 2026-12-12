@@ -19,7 +19,7 @@ module.exports = {
         NODE_ENV: 'production',
         PORT: 5025,
       },
-      max_memory_restart: '700M',
+      max_memory_restart: '1500M',
       time: true,
       kill_timeout: 8000,
     },

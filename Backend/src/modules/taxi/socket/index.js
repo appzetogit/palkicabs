@@ -382,20 +382,23 @@ export const configureTaxiSocketServer = async (httpServer) => {
           .lean();
 
         if (activeRide) {
-          await Ride.updateOne(
-            { _id: activeRide._id },
-            {
-              $set: {
-                lastDriverLocation: {
-                  type: 'Point',
-                  coordinates: normalizedCoords,
-                  heading: resolvedHeading,
-                  speed: normalizedSpeed,
-                  updatedAt: new Date(),
+          // Stored on the same throttle as the driver document; the emit below is what riders see live.
+          if (shouldWriteDriverState) {
+            await Ride.updateOne(
+              { _id: activeRide._id },
+              {
+                $set: {
+                  lastDriverLocation: {
+                    type: 'Point',
+                    coordinates: normalizedCoords,
+                    heading: resolvedHeading,
+                    speed: normalizedSpeed,
+                    updatedAt: new Date(),
+                  },
                 },
               },
-            },
-          );
+            );
+          }
 
           io.to(getRideRoom(activeRide._id)).emit(SOCKET_EVENTS.RIDE_DRIVER_LOCATION_UPDATED, {
             rideId: String(activeRide._id),

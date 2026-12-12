@@ -46,7 +46,7 @@ export const sumComputedRouteLegs = (legs = []) =>
     { distanceMeters: 0, durationSeconds: 0 },
   );
 
-export const computeDrivingRoute = async ({
+const fetchDrivingRoute = async ({
   origin,
   destination,
   intermediates = [],
@@ -162,4 +162,55 @@ export const computeDrivingRoute = async ({
       route: null,
     };
   }
+};
+
+// Every uncached call is billed by Google, so identical trips (about 10 m apart) share one request.
+const ROUTE_CACHE_TTL_MS = 10 * 60 * 1000;
+const ROUTE_CACHE_MAX_ENTRIES = 100;
+const routeCache = new Map();
+
+const routeKeyPart = (value) => {
+  const point = normalizePoint(value?.location ?? value);
+  return point ? `${point.lat.toFixed(4)},${point.lng.toFixed(4)}` : String(value?.location ?? value);
+};
+
+export const computeDrivingRoute = (options = {}) => {
+  const key = [
+    routeKeyPart(options.origin),
+    routeKeyPart(options.destination),
+    ...(options.intermediates || []).map(routeKeyPart),
+    options.computeAlternativeRoutes ? 'alt' : '',
+  ].join('|');
+
+  const hit = routeCache.get(key);
+  if (hit && hit.expiresAt > Date.now()) return hit.promise;
+
+  const promise = fetchDrivingRoute(options).then((result) => {
+    if (result.status !== 'OK') routeCache.delete(key);
+    return result;
+  });
+  routeCache.set(key, { promise, expiresAt: Date.now() + ROUTE_CACHE_TTL_MS });
+  if (routeCache.size > ROUTE_CACHE_MAX_ENTRIES) routeCache.delete(routeCache.keys().next().value);
+  return promise;
+};
+
+// Metres from a point to the nearest segment of a path (flat-earth, fine at street scale).
+export const distanceToPathMeters = (path, position) => {
+  if (!Array.isArray(path) || !path.length || !position) return Number.POSITIVE_INFINITY;
+
+  const lngScale = 111320 * Math.cos((position.lat * Math.PI) / 180);
+  const toXY = (point) => [(point.lng - position.lng) * lngScale, (point.lat - position.lat) * 110540];
+  let best = Number.POSITIVE_INFINITY;
+
+  for (let index = 0; index < Math.max(1, path.length - 1); index += 1) {
+    const [ax, ay] = toXY(path[index]);
+    const [bx, by] = toXY(path[index + 1] || path[index]);
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lengthSquared = dx * dx + dy * dy;
+    const ratio = lengthSquared ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / lengthSquared)) : 0;
+    best = Math.min(best, Math.hypot(ax + dx * ratio, ay + dy * ratio));
+  }
+
+  return best;
 };

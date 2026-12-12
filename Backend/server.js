@@ -14,6 +14,11 @@ import { startDhabaAlertLoop } from './src/modules/taxi/bus/services/dhabaServic
 import { startChannelWebhookRetryLoop } from './src/modules/taxi/bus/services/busChannelService.js';
 import { startChannelPullLoop } from './src/modules/taxi/bus/services/busChannelSyncService.js';
 
+// One forgotten .catch() must not take down every connected rider and driver.
+process.on('unhandledRejection', (error) => {
+  console.error('Unhandled rejection', error);
+});
+
 const bootstrap = async () => {
   await connectDatabase();
   if (!env.redis.enabled || !env.redis.url) {

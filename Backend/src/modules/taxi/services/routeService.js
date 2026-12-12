@@ -138,7 +138,8 @@ export const resolveRideRoute = async ({ pickupCoords, dropCoords, stops = [] })
 /// so a driver creeping along a road, or a vehicle picker quoting seven
 /// vehicles for the same trip at once, costs one Directions call.
 const ROUTE_CACHE_PRECISION = 3;
-const ROUTE_CACHE_TTL_MS = 5 * 60 * 1000;
+// Roads rarely change, and every miss is a billed (or rate-limited) provider call.
+const ROUTE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 const roundForCache = (coordinates) =>
   coordinates.map((value) => Number(value).toFixed(ROUTE_CACHE_PRECISION)).join(',');

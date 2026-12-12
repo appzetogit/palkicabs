@@ -22,6 +22,8 @@ sh scripts/scan-for-injected-code.sh   # abort the deploy if injected code is pr
 
 (cd Backend && npm ci --omit=dev)
 (cd frontend && npm ci && npm run build)
+# Production runs with autoIndex off; this only adds missing indexes and never drops any.
+(cd Backend && node scripts/ensureIndexes.js) || echo "WARNING: some indexes failed - see output above"
 
 cd Backend
 pm2 describe palkicabs-backend >/dev/null 2>&1 \

@@ -41,7 +41,7 @@ const DEFAULT_DRIVER_COORDS = [75.8577, 22.7196];
 const ARRIVAL_RADIUS_METERS = 100;
 const ROUTE_SIMPLIFY_TOLERANCE = 0.00008;
 const ROUTE_OFF_PATH_METERS = 45;
-const ROUTE_REFRESH_DEBOUNCE_MS = 2500;
+const ROUTE_REFRESH_DEBOUNCE_MS = 15000;
 const DRIVER_LOCATION_EMIT_MIN_DISTANCE_METERS = 12;
 const DRIVER_LOCATION_EMIT_MIN_INTERVAL_MS = 3000;
 
@@ -543,6 +543,9 @@ const getSimulationPath = ({ routePath = [], from, to }) => {
         .filter((point) => Number.isFinite(Number(point?.lat)) && Number.isFinite(Number(point?.lng)))
         .map((point) => ({ lat: Number(point.lat), lng: Number(point.lng) }));
 };
+// Geocoding is billed per call; the same address is looked up once per app session.
+const geocodedAddresses = new Map();
+
 const getRouteCacheKey = (origin, destination) => {
     const serializePoint = (point) =>
         point ? `${Number(point.lat || 0).toFixed(5)},${Number(point.lng || 0).toFixed(5)}` : '';
@@ -1308,13 +1311,20 @@ const ActiveTrip = () => {
                 return;
             }
 
+            if (geocodedAddresses.has(trimmedAddress)) {
+                setter(geocodedAddresses.get(trimmedAddress));
+                return;
+            }
+
             geocoder.geocode({ address: trimmedAddress }, (results, status) => {
-                if (!active || status !== 'OK' || !results?.[0]?.geometry?.location) {
+                if (status !== 'OK' || !results?.[0]?.geometry?.location) {
                     return;
                 }
 
                 const locationPoint = results[0].geometry.location;
-                setter([locationPoint.lng(), locationPoint.lat()]);
+                const coords = [locationPoint.lng(), locationPoint.lat()];
+                geocodedAddresses.set(trimmedAddress, coords);
+                if (active) setter(coords);
             });
         };
 
@@ -2040,7 +2050,7 @@ const ActiveTrip = () => {
         }
 
         const now = Date.now();
-        if (now - lastRouteRefreshAtRef.current < ROUTE_REFRESH_DEBOUNCE_MS) {
+        if (!destinationChanged && now - lastRouteRefreshAtRef.current < ROUTE_REFRESH_DEBOUNCE_MS) {
             return;
         }
 
