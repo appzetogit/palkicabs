@@ -8,7 +8,7 @@ import { BusDriver } from '../driver/models/BusDriver.js';
 import { PoolingVehicle } from '../admin/models/PoolingVehicle.js';
 import { User } from '../user/models/User.js';
 import { Dhaba } from '../bus/models/Dhaba.js';
-import { verifyAccessToken } from '../services/tokenService.js';
+import { assertActiveSession, verifyAccessToken } from '../services/tokenService.js';
 import {
   normalizeAdminPermissions,
   normalizeAdminType,
@@ -54,6 +54,7 @@ export const authenticate = (allowedRoles = [], options = {}) => async (req, _re
     }
 
     const payload = verifyAccessToken(token);
+    await assertActiveSession(payload);
 
     const normalizedRole = normalizeRole(payload.role);
     const normalizedAllowedRoles = allowedRoles.map(normalizeRole);

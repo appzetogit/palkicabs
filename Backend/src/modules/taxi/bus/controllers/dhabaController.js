@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { ApiError } from '../../../../utils/ApiError.js';
 import { comparePassword } from '../../services/passwordService.js';
-import { signAccessToken } from '../../services/tokenService.js';
+import { signSessionToken } from '../../services/tokenService.js';
 import { assignPushTokenToEntity } from '../../services/pushTokenService.js';
 import { Dhaba } from '../models/Dhaba.js';
 import { DhabaOrder } from '../models/DhabaOrder.js';
@@ -59,7 +59,7 @@ export const loginDhaba = async (req, res) => {
   await dhaba.save();
 
   ok(res, {
-    token: signAccessToken({ sub: String(dhaba._id), role: 'dhaba' }),
+    token: await signSessionToken({ sub: String(dhaba._id), role: 'dhaba' }),
     dhaba: serializeDhaba(dhaba),
   });
 };

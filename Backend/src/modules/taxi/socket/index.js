@@ -1,3 +1,4 @@
+import { setSessionReplacedListener } from '../services/tokenService.js';
 import { Admin } from '../admin/models/Admin.js';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { Server } from 'socket.io';
@@ -169,6 +170,12 @@ export const configureTaxiSocketServer = async (httpServer) => {
 
   attachSocketAuth(io);
   setSocketServer(io);
+  // A newer login for the same account ends the old device's live connections.
+  setSessionReplacedListener((role, accountId) => {
+    const room = getSupportParticipantRoom(role, accountId);
+    io.in(room).emit('auth:session-replaced', { message: 'Logged in on another device' });
+    io.in(room).disconnectSockets(true);
+  });
   setSupportChatServer(io);
   setBusSeatSocketServer(io);
 

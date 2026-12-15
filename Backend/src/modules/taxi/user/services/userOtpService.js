@@ -3,7 +3,7 @@ import { ApiError } from '../../../../utils/ApiError.js';
 import { env } from '../../../../config/env.js';
 import { UserAuthSession } from '../models/UserAuthSession.js';
 import { User } from '../models/User.js';
-import { signAccessToken } from './authService.js';
+import { signSessionToken } from '../../services/tokenService.js';
 import { sendOtpSms } from '../../services/smsService.js';
 import { resolveDemoOtpForPhone } from '../../services/demoLoginService.js';
 
@@ -84,8 +84,8 @@ const toUserPayload = (user) => ({
   currentRideId: user.currentRideId || null,
 });
 
-const createUserSession = (user) => ({
-  token: signAccessToken({ sub: String(user._id), role: 'user' }),
+const createUserSession = async (user) => ({
+  token: await signSessionToken({ sub: String(user._id), role: 'user' }),
   user: toUserPayload(user),
 });
 
@@ -195,7 +195,7 @@ export const verifyUserOtp = async ({ phone, otp }) => {
     await UserAuthSession.deleteOne({ _id: session._id });
     return {
       exists: true,
-      ...createUserSession(user),
+      ...(await createUserSession(user)),
     };
   }
 

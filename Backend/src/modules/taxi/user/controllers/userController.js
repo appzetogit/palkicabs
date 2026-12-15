@@ -10,7 +10,8 @@ import { AdminBusinessSetting } from '../../admin/models/AdminBusinessSetting.js
 import { Notification } from '../../admin/promotions/models/Notification.js';
 import { BusService } from '../../admin/models/BusService.js';
 import { Driver } from '../../driver/models/Driver.js';
-import { comparePassword, hashPassword, signAccessToken } from '../services/authService.js';
+import { comparePassword, hashPassword } from '../services/authService.js';
+import { signSessionToken } from '../../services/tokenService.js';
 import { env } from '../../../../config/env.js';
 import { uploadDataUrl } from '../../../../utils/fileUpload.js';
 import { resolveConfiguredGatewayCredentials } from '../../services/paymentGatewayService.js';
@@ -1543,8 +1544,8 @@ const buildReactivatedUserPayload = async ({
   },
 });
 
-const createUserSession = (user) => ({
-  token: signAccessToken({ sub: String(user._id), role: 'user' }),
+const createUserSession = async (user) => ({
+  token: await signSessionToken({ sub: String(user._id), role: 'user' }),
   user: toUserPayload(user),
 });
 
@@ -1715,7 +1716,7 @@ export const registerUser = async (req, res) => {
 
   res.status(201).json({
     success: true,
-    data: createUserSession(user),
+    data: await createUserSession(user),
   });
 };
 
@@ -1839,7 +1840,7 @@ export const signupUser = async (req, res) => {
 
   res.status(201).json({
     success: true,
-    data: createUserSession(user),
+    data: await createUserSession(user),
   });
 };
 
@@ -1873,7 +1874,7 @@ export const loginUser = async (req, res) => {
 
   res.json({
     success: true,
-    data: createUserSession(user),
+    data: await createUserSession(user),
   });
 };
 
@@ -1900,7 +1901,7 @@ export const verifyUserPhoneForOtpLogin = async (req, res) => {
     success: true,
     data: {
       exists: true,
-      ...createUserSession(user),
+      ...(await createUserSession(user)),
     },
   });
 };

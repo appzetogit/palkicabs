@@ -75,7 +75,7 @@ import {
   startPoolingDriverOnboarding,
   verifyPoolingDriverOnboardingOtp,
 } from "../services/poolingOnboardingService.js";
-import { verifyAccessToken } from "../../services/tokenService.js";
+import { assertActiveSession, signSessionToken, verifyAccessToken } from "../../services/tokenService.js";
 import { clearDriverActiveRideIfStale } from "../../services/rideService.js";
 import { getWalletSettings } from "../../services/appSettingsService.js";
 import { RIDE_LIVE_STATUS, RIDE_STATUS } from "../../constants/index.js";
@@ -2737,7 +2737,7 @@ export const registerDriver = async (req, res) => {
     location: toPoint(coordinates, "location"),
   });
 
-  const token = signAccessToken({ sub: String(driver._id), role: "driver" });
+  const token = await signSessionToken({ sub: String(driver._id), role: "driver" });
 
   res.status(201).json({
     success: true,
@@ -2777,7 +2777,7 @@ export const loginDriver = async (req, res) => {
 
   await clearDriverActiveRideIfStale(driver);
 
-  const token = signAccessToken({ sub: String(driver._id), role: "driver" });
+  const token = await signSessionToken({ sub: String(driver._id), role: "driver" });
 
   res.json({
     success: true,
@@ -7656,6 +7656,7 @@ export const getDriverApprovalStatus = async (req, res) => {
   }
 
   const payload = verifyAccessToken(token);
+  await assertActiveSession(payload);
 
   const normalizedRole = String(payload.role || "").toLowerCase();
 

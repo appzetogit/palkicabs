@@ -4,7 +4,7 @@ import { ApiError } from '../../../../utils/ApiError.js';
 import { PoolingVehicle } from '../../admin/models/PoolingVehicle.js';
 import { sendOtpSms } from '../../services/smsService.js';
 import { resolveDemoOtpForPhone } from '../../services/demoLoginService.js';
-import { signAccessToken } from './authService.js';
+import { signSessionToken } from '../../services/tokenService.js';
 import { PoolingDriverOnboardingSession } from '../models/PoolingDriverOnboardingSession.js';
 
 const OTP_TTL_MS = 10 * 60 * 1000;
@@ -350,7 +350,7 @@ export const completePoolingDriverOnboarding = async ({ registrationId, phone })
 
   return {
     message: 'Pooling onboarding submitted successfully',
-    token: signAccessToken({ sub: String(vehicle._id), role: 'pooling_driver' }),
+    token: await signSessionToken({ sub: String(vehicle._id), role: 'pooling_driver' }),
     driver: publicPoolingDriverPayload(vehicle),
   };
 };

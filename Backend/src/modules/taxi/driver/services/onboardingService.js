@@ -24,7 +24,8 @@ import {
   findActiveEmployeeByCode,
   normalizeEmployeeCode,
 } from '../../admin/services/employeeAttributionService.js';
-import { hashPassword, signAccessToken } from './authService.js';
+import { hashPassword } from './authService.js';
+import { signSessionToken } from '../../services/tokenService.js';
 import {
   findPreferredDriverPortalAccountByPhone,
   startDriverLoginOtp,
@@ -1395,7 +1396,7 @@ export const completeDriverOnboarding = async ({ registrationId, phone, document
           approve: center.approve,
           status: center.status,
         },
-        token: signAccessToken({ sub: String(center._id), role: 'service_center' }),
+        token: await signSessionToken({ sub: String(center._id), role: 'service_center' }),
         session: publicSessionPayload(session),
       };
     }
@@ -1454,7 +1455,7 @@ export const completeDriverOnboarding = async ({ registrationId, phone, document
           approve: staff.approve,
           status: staff.status,
         },
-        token: signAccessToken({ sub: String(staff._id), role: 'service_center_staff' }),
+        token: await signSessionToken({ sub: String(staff._id), role: 'service_center_staff' }),
         session: publicSessionPayload(session),
       };
     }
@@ -1542,7 +1543,7 @@ export const completeDriverOnboarding = async ({ registrationId, phone, document
           approve: busDriver.approve,
           status: busDriver.status,
         },
-        token: signAccessToken({ sub: String(busDriver._id), role: 'bus_driver' }),
+        token: await signSessionToken({ sub: String(busDriver._id), role: 'bus_driver' }),
         session: publicSessionPayload(session),
       };
     }
@@ -1706,7 +1707,7 @@ export const completeDriverOnboarding = async ({ registrationId, phone, document
         status: owner.status,
       },
       documents: normalizedDocuments,
-      token: signAccessToken({ sub: String(owner._id), role: 'owner' }),
+      token: await signSessionToken({ sub: String(owner._id), role: 'owner' }),
       session: publicSessionPayload(session),
     };
   }
@@ -1806,7 +1807,7 @@ export const completeDriverOnboarding = async ({ registrationId, phone, document
     message: 'Driver registration completed successfully',
     driver: publicDriverPayload(driver),
     documents: normalizedDocuments,
-    token: signAccessToken({ sub: String(driver._id), role: 'driver' }),
+    token: await signSessionToken({ sub: String(driver._id), role: 'driver' }),
     session: publicSessionPayload(session),
   };
 };
