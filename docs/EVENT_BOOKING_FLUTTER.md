@@ -137,7 +137,7 @@ Push failure never blocks a booking, so also refresh the list on app open and on
   "items": [ { "categoryId": "...", "categoryName": "SUV", "quantity": 1, "oneWayPrice": 5000, "returnPrice": 5000, "extraDayAmount": 0, "overtimeAmount": 0, "unitTotal": 10000, "lineTotal": 10000 } ],
   "pricing": { "tripTotal": 17500, "extraDays": 0, "overtime": 0, "adjustments": 0, "total": 17500, "advancePercent": 30, "advanceAmount": 5250, "balanceAmount": 12250 },
   "availability": [ { "categoryId": "...", "name": "SUV", "requested": 1, "available": 6, "ok": true } ],
-  "available": true, "minLeadHours": 24 } }
+  "available": true, "minLeadHours": 0 } }
 ```
 - `available: false` means some quantity no longer fits: show the message and let the user lower the quantity.
 - `distanceSource: "estimate"` means no road route was found; the distance is an estimate.
@@ -158,7 +158,7 @@ Returns the booking (see "Booking object"), `status: "requested"`. **No money is
 
 Validation (all return `400`/`409` + `message`):
 - `eventTypeId` must be an active type; pickup and drop need valid lat/lng; end after start.
-- `startAt` at least `minLeadHours` (default 24 h) from now: "Events must be booked at least 24 hours before they start".
+- `startAt` at least `minLeadHours` from now (admin setting, default 0 = same-day booking allowed; start in the past is rejected). With a lead set: "Events must be booked at least N hours before they start".
 - At least one item with quantity >= 1; each category must be priced in the zone.
 - `409` "Only N SUV left for these dates": someone else took them meanwhile. Re-run availability.
 - Client-side: contact phone must be exactly 10 digits, contact name required.

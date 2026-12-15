@@ -235,7 +235,7 @@ const eventSettingsSchema = new Schema(
     key: { type: String, default: 'default', unique: true },
     advancePercent: { type: Number, default: 30, min: 0, max: 100 },
     bufferHours: { type: Number, default: 2, min: 0 }, // a vehicle is busy this long before and after a booking
-    minLeadHours: { type: Number, default: 24, min: 0 }, // earliest a booking can start from now
+    minLeadHours: { type: Number, default: 0, min: 0 }, // earliest a booking can start from now (0 = same-day, right away)
     freeCancelHours: { type: Number, default: 48, min: 0 }, // advance refunded in full up to this long before start
     lateCancelRefundPercent: { type: Number, default: 0, min: 0, max: 100 },
     minWithdrawal: { type: Number, default: 500, min: 0 },

@@ -12,7 +12,7 @@ const EventNew = () => {
   const [types, setTypes] = useState([]);
   const [form, setForm] = useState({
     eventTypeId: '', eventTitle: '', notes: '', contactName: '', contactPhone: '',
-    startAt: localInput(new Date(Date.now() + 3 * 864e5)), endAt: localInput(new Date(Date.now() + 3 * 864e5 + 10 * 36e5)),
+    startAt: localInput(new Date(Date.now() + 36e5)), endAt: localInput(new Date(Date.now() + 11 * 36e5)),
   });
   const [pickup, setPickup] = useState(null);
   const [drop, setDrop] = useState(null);
@@ -78,8 +78,8 @@ const EventNew = () => {
           <PlacePicker label="Pickup" value={pickup} onPick={setPickup} />
           <PlacePicker label="Drop / venue" value={drop} onPick={setDrop} />
           <div className="grid grid-cols-2 gap-3">
-            <div><Label>Starts</Label><input type="datetime-local" className={inputCls} value={form.startAt} onChange={set('startAt')} /></div>
-            <div><Label>Ends</Label><input type="datetime-local" className={inputCls} value={form.endAt} onChange={set('endAt')} /></div>
+            <div><Label>Starts</Label><input type="datetime-local" className={inputCls} min={localInput(new Date())} value={form.startAt} onChange={set('startAt')} /></div>
+            <div><Label>Ends</Label><input type="datetime-local" className={inputCls} min={form.startAt || localInput(new Date())} value={form.endAt} onChange={set('endAt')} /></div>
           </div>
           {!datesOk ? <p className="text-xs font-bold text-rose-500">End time must be after the start.</p> : null}
         </section>

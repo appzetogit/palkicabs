@@ -100,8 +100,11 @@ export const buildQuote = async (body = {}, { forCreate = false } = {}) => {
   const startAt = new Date(body.startAt); const endAt = new Date(body.endAt);
   if (Number.isNaN(startAt.getTime()) || Number.isNaN(endAt.getTime())) throw new ApiError(400, 'Start and end date-time are required');
   if (endAt <= startAt) throw new ApiError(400, 'End time must be after the start time');
-  if (forCreate && startAt.getTime() < Date.now() + settings.minLeadHours * 3600000) {
-    throw new ApiError(400, `Events must be booked at least ${settings.minLeadHours} hours before they start`);
+  // The slack covers a start picked as "now" that is a few seconds old by the time it arrives.
+  if (forCreate && startAt.getTime() < Date.now() + settings.minLeadHours * 3600000 - FUTURE_SLACK_MS) {
+    throw new ApiError(400, settings.minLeadHours > 0
+      ? `Events must be booked at least ${settings.minLeadHours} hours before they start`
+      : 'The start time cannot be in the past');
   }
 
   const requested = new Map();
