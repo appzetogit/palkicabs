@@ -270,6 +270,7 @@ const eventWalletTxSchema = new Schema(
     driverId: { type: ObjectId, ref: 'TaxiDriver', required: true, index: true },
     type: { type: String, enum: ['earning', 'withdrawal_hold', 'withdrawal_release', 'withdrawal_paid'], required: true },
     amount: { type: Number, required: true }, // + credit, - debit
+    settledAmount: { type: Number, default: 0 }, // withdrawal_paid: what was paid out (amount is 0, it left the balance earlier)
     balanceAfter: { type: Number, default: 0 },
     bookingId: { type: ObjectId, ref: 'TaxiEventBooking', default: null },
     withdrawalId: { type: ObjectId, default: null },

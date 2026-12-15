@@ -1,5 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { socketService } from '../../../../shared/api/socket';
 import { Badge, Empty, Modal, Shell, Spinner, Table, act, btnDanger, btnGhost, btnPrimary, call, inputCls, rupees, toLocalInput, useLoad, when } from './eventUi';
 
 const STATUSES = ['all', 'requested', 'assigned', 'confirmed', 'ongoing', 'completed', 'cancelled', 'rejected'];
@@ -62,7 +64,8 @@ const Detail = ({ id, onClose, onChanged }) => {
   useEffect(() => {
     if (!b) return;
     const init = {};
-    for (const a of b.assignments || []) (init[String(a.categoryId)] ||= []).push(String(a.vehicleId));
+    // a vehicle whose driver declined is not ticked: the admin must pick a replacement
+    for (const a of b.assignments || []) if (a.driverStatus !== 'rejected') (init[String(a.categoryId)] ||= []).push(String(a.vehicleId));
     setPicked(init);
   }, [b]);
 
@@ -82,7 +85,8 @@ const Detail = ({ id, onClose, onChanged }) => {
 
   if (loading || !b) return <Modal title="Booking" onClose={onClose} wide><Spinner /></Modal>;
 
-  const editable = ['requested', 'assigned'].includes(b.status);
+  const hasDeclined = b.assignments.some((a) => a.driverStatus === 'rejected');
+  const editable = ['requested', 'assigned'].includes(b.status) || (b.status === 'confirmed' && hasDeclined && !b.assignments.some((a) => a.tripStartedAt));
   const allPicked = b.items.every((i) => (picked[String(i.categoryId)] || []).length === i.quantity);
   const ask = (msg) => window.prompt(msg);
   const canAddCharge = ['assigned', 'confirmed', 'ongoing'].includes(b.status);
@@ -96,7 +100,7 @@ const Detail = ({ id, onClose, onChanged }) => {
           {['requested', 'assigned'].includes(b.status) ? <button type="button" className={btnDanger} disabled={busy} onClick={() => { const r = ask('Reason for rejecting / cancelling'); if (r !== null) run(() => call('post', `/admin/events/bookings/${id}/${b.status === 'requested' ? 'reject' : 'cancel'}`, { reason: r }), 'Done'); }}>{b.status === 'requested' ? 'Reject request' : 'Cancel booking'}</button> : null}
           {b.status === 'confirmed' && !b.assignments.some((a) => a.tripStartedAt) ? <button type="button" className={btnDanger} disabled={busy} onClick={() => { const r = ask('Reason for cancelling (the advance is refunded as per the cancellation rules)'); if (r !== null) run(() => call('post', `/admin/events/bookings/${id}/cancel`, { reason: r }), 'Booking cancelled'); }}>Cancel booking</button> : null}
           {b.status === 'ongoing' ? <button type="button" className={btnPrimary} disabled={busy || running} title={running ? 'A trip is still running' : ''} onClick={() => window.confirm(unbilled > 0 ? `Real overtime of ${rupees(unbilled)} has not been added as a charge yet. Complete anyway?` : 'Mark the event completed and credit the drivers?') && run(() => call('post', `/admin/events/bookings/${id}/complete`), 'Completed')}>Mark completed</button> : null}
-          {editable ? <button type="button" className={btnPrimary} disabled={busy || !allPicked} onClick={() => run(() => call('post', `/admin/events/bookings/${id}/assign`, { vehicleIds: Object.values(picked).flat() }), 'Vehicles assigned, customer can now pay the advance')}>{b.status === 'assigned' ? 'Re-assign vehicles' : 'Assign vehicles'}</button> : null}
+          {editable ? <button type="button" className={btnPrimary} disabled={busy || !allPicked} onClick={() => run(() => call('post', `/admin/events/bookings/${id}/assign`, { vehicleIds: Object.values(picked).flat() }), 'Vehicles assigned, customer can now pay the advance')}>{b.status === 'requested' ? 'Assign vehicles' : 'Re-assign vehicles'}</button> : null}
         </>
       )}>
       <div className="grid gap-6 md:grid-cols-2">
@@ -144,6 +148,16 @@ const Detail = ({ id, onClose, onChanged }) => {
                 <p className="text-sm font-black text-slate-900">{item.categoryName} × {item.quantity} <span className="font-semibold text-slate-400">({rupees(item.unitTotal)} each)</span></p>
                 <p className="text-xs font-bold text-slate-500">{av ? `${av.available} of ${av.total} free on these dates` : ''}</p>
               </div>
+              {editable && mine.length ? (
+                <div className="mb-2 space-y-1">
+                  {mine.map((a) => (
+                    <p key={a._id} className={`flex flex-wrap items-center gap-2 rounded-lg px-2 py-1 text-xs ${a.driverStatus === 'rejected' ? 'bg-rose-50 text-rose-700' : 'bg-slate-50 text-slate-600'}`}>
+                      <b>{a.vehicleName} · {a.vehicleNumber}</b> {a.driverName} {a.driverPhone} <Badge value={a.driverStatus} />
+                      {a.driverStatus === 'rejected' ? <b>Declined this job - pick a replacement below</b> : null}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
               {editable ? (
                 cands.length === 0 ? <p className="text-xs font-semibold text-rose-500">No vehicle of this category in the zone.</p> : (
                   <div className="grid gap-2 sm:grid-cols-2">
@@ -156,6 +170,7 @@ const Detail = ({ id, onClose, onChanged }) => {
                             <b className="text-slate-800">{v.name} · {v.vehicleNumber}</b>
                             <span className="block text-slate-500">{v.ownerType === 'admin' ? 'PALKI vehicle' : 'Driver-owned'} · {v.driverName || '-'} {v.driverPhone}</span>
                             {v.busy ? <span className="font-bold text-rose-500">Busy on these dates</span> : null}
+                            {mine.some((a) => String(a.vehicleId) === String(v._id) && a.driverStatus === 'rejected') ? <span className="font-bold text-rose-500">Declined this job</span> : null}
                           </span>
                         </label>
                       );
@@ -237,6 +252,13 @@ const EventBookingsPage = () => {
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState(null);
   const { data, loading, reload } = useLoad(() => call('get', '/admin/events/bookings', null, { params: { status, q, page, limit: 20 } }), [status, q, page]);
+  const reloadRef = useRef(reload);
+  reloadRef.current = reload;
+  useEffect(() => {
+    const onDeclined = (d = {}) => { toast.error(`${d.code || 'A booking'}: ${d.driverName || 'a driver'} declined - reassign a vehicle`); reloadRef.current(); };
+    socketService.on('eventDriverDeclined', onDeclined);
+    return () => socketService.off('eventDriverDeclined', onDeclined);
+  }, []);
   const counts = data?.counts || {};
   const totalAll = useMemo(() => Object.values(counts).reduce((s, n) => s + n, 0), [counts]);
   const pages = Math.max(1, Math.ceil((data?.total || 0) / 20));
@@ -265,7 +287,11 @@ const EventBookingsPage = () => {
               <td className="px-4 py-3 whitespace-nowrap">{when(b.startAt)}</td>
               <td className="px-4 py-3 text-xs">{b.items.map((i) => `${i.categoryName} × ${i.quantity}`).join(', ')}</td>
               <td className="px-4 py-3 font-bold">{rupees(b.pricing?.total)}</td>
-              <td className="px-4 py-3"><Badge value={b.status} /></td>
+              <td className="px-4 py-3">
+                <Badge value={b.status} />
+                {b.driverSummary?.rejected ? <span className="ml-2 inline-flex rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-black text-rose-700">Driver declined — reassign</span> : null}
+                {!b.driverSummary?.rejected && ['assigned', 'confirmed'].includes(b.status) && b.driverSummary?.pending ? <span className="ml-2 text-[10px] font-bold text-slate-400">Awaiting driver</span> : null}
+              </td>
             </tr>
           ))}
         </Table>

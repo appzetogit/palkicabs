@@ -258,7 +258,9 @@ const Earnings = () => {
         {data.transactions?.length ? data.transactions.map((t) => (
           <div key={t._id} className="flex items-center justify-between text-sm">
             <span className="font-semibold text-slate-600">{t.note || t.type.replace(/_/g, ' ')}<span className="block text-[11px] text-slate-400">{when(t.createdAt)}</span></span>
-            <span className={`font-black ${t.amount >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{t.amount >= 0 ? '+' : ''}{rupees(t.amount)}</span>
+            {t.type === 'withdrawal_paid' && !t.amount
+              ? <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-black text-emerald-700">Settled</span>
+              : <span className={`font-black ${t.amount >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{t.amount >= 0 ? '+' : ''}{rupees(t.amount)}</span>}
           </div>
         )) : <p className="text-sm font-semibold text-slate-400">No earnings yet.</p>}
       </div>

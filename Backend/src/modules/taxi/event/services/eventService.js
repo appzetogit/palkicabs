@@ -190,8 +190,9 @@ export const freeVehiclesFor = async (booking, categoryId) => {
   const win = windowOf(booking.startAt, booking.endAt, settings.bufferHours);
   const busy = await EventBooking.find({
     _id: { $ne: booking._id }, status: { $in: HOLDING }, startAt: { $lt: win.to }, endAt: { $gt: win.from },
-  }).select('assignments.vehicleId').lean();
-  const busyIds = new Set(busy.flatMap((b) => b.assignments.map((a) => String(a.vehicleId))));
+  }).select('assignments.vehicleId assignments.driverStatus').lean();
+  // a vehicle whose driver declined the job is free again at once
+  const busyIds = new Set(busy.flatMap((b) => b.assignments.filter((a) => a.driverStatus !== 'rejected').map((a) => String(a.vehicleId))));
   const vehicles = await EventVehicle.find({ zoneId: booking.zoneId, categoryId, status: 'approved' }).sort({ vehicleNumber: 1 }).lean();
   return vehicles.map((v) => ({ ...v, busy: busyIds.has(String(v._id)) }));
 };
@@ -224,11 +225,19 @@ export const assignVehicles = async (bookingId, vehicleIds = []) => {
     if (taken.length) throw new ApiError(409, `${taken[0].name} (${taken[0].vehicleNumber}) is already booked for these dates`);
   }
 
+  // Drivers who already accepted keep their place (status, OTP, trip times); only new or replaced slots start fresh.
+  const previous = new Map((booking.assignments || []).map((a) => [String(a.vehicleId), a]));
+  const declined = vehicles.find((v) => previous.get(String(v._id))?.driverStatus === 'rejected');
+  if (declined) throw new ApiError(409, `${declined.name} (${declined.vehicleNumber}) declined this job. Pick a different vehicle.`);
   const drivers = {};
+  const added = [];
   booking.assignments = vehicles.map((v) => {
+    const kept = previous.get(String(v._id));
+    if (kept) return kept.toObject();
     const item = booking.items.find((i) => String(i.categoryId) === String(v.categoryId));
     const split = splitVehicleAmount({ amount: item.unitTotal, ownerType: v.ownerType, commissionPercent: item.commissionPercent });
     drivers[String(v._id)] = v;
+    if (v.driverId) added.push(v.driverId);
     return {
       vehicleId: v._id, categoryId: v.categoryId, categoryName: item.categoryName, ownerType: v.ownerType, driverId: v.driverId || null,
       driverName: v.driverName || '', driverPhone: v.driverPhone || '', vehicleName: v.name, vehicleNumber: v.vehicleNumber,
@@ -241,7 +250,7 @@ export const assignVehicles = async (bookingId, vehicleIds = []) => {
   if (booking.status === 'requested') { booking.status = 'assigned'; booking.assignedAt = new Date(); }
   await booking.save();
   notify({ userIds: [booking.userId], title: 'Vehicles ready for your event', body: `${booking.code}: pay the advance to confirm your booking.`, bookingId: booking._id });
-  notify({ driverIds: driversOf(booking), title: 'New event job', body: `${booking.code}: your vehicle was picked for an event. Open Event Bookings to accept.`, bookingId: booking._id });
+  notify({ driverIds: added, title: 'New event job', body: `${booking.code}: your vehicle was picked for an event. Open Event Bookings to accept.`, bookingId: booking._id });
   return booking;
 };
 
@@ -274,6 +283,9 @@ const razorpayRequest = async ({ method, path, body, keyId, keySecret }) => {
 const startOfDayIST = (d) => new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(d))}T00:00:00+05:30`);
 const paidAmount = (b, stage) => round2(b.payments.filter((p) => p.stage === stage && p.status === 'paid').reduce((n, p) => n + p.amount, 0));
 
+const DECLINED_MESSAGE = 'A driver declined this booking. Please wait while PALKI assigns a replacement vehicle.';
+const hasDeclinedDriver = (booking) => (booking.assignments || []).some((a) => a.driverStatus === 'rejected');
+
 /** What the customer owes at a stage, and whether they may pay it now. */
 export const paymentDue = (booking) => {
   const advancePaid = paidAmount(booking, 'advance');
@@ -281,7 +293,10 @@ export const paymentDue = (booking) => {
   const advanceDue = round2(booking.pricing.advanceAmount - advancePaid);
   const remaining = round2(booking.pricing.total - advancePaid - balancePaid - paidAmount(booking, 'extra'));
   const day = startOfDayIST(booking.startAt).getTime();
-  if (booking.status === 'assigned' && advanceDue > 0) return { stage: 'advance', amount: advanceDue, canPay: true };
+  if (booking.status === 'assigned' && advanceDue > 0) {
+    const declined = hasDeclinedDriver(booking);
+    return { stage: 'advance', amount: advanceDue, canPay: !declined, ...(declined ? { blockedReason: 'driver_rejected' } : {}) };
+  }
   if (booking.status === 'confirmed' && remaining > 0) return { stage: 'balance', amount: remaining, canPay: Date.now() >= day, payFrom: new Date(day) };
   // charges added after the balance was paid (real overtime), payable until the customer settles them
   if (['ongoing', 'completed'].includes(booking.status) && remaining > 0) return { stage: 'extra', amount: remaining, canPay: true };
@@ -291,6 +306,7 @@ export const paymentDue = (booking) => {
 export const createPaymentOrder = async (booking, userId) => {
   const due = paymentDue(booking);
   if (!due.stage) throw new ApiError(409, 'Nothing is due on this booking right now');
+  if (due.blockedReason === 'driver_rejected') throw new ApiError(409, DECLINED_MESSAGE);
   if (!due.canPay) throw new ApiError(400, 'The balance can be paid from the day of the event');
   const { keyId, keySecret } = await resolveConfiguredGatewayCredentials('razor_pay');
   const order = await razorpayRequest({
@@ -438,6 +454,7 @@ export const creditEventWallet = async (driverId, amount, { bookingId = null, no
 
 export const confirmWithoutAdvance = async (booking) => {
   if (booking.status !== 'assigned' || booking.pricing.advanceAmount > 0) throw new ApiError(409, 'An advance payment is required');
+  if (hasDeclinedDriver(booking)) throw new ApiError(409, DECLINED_MESSAGE);
   return EventBooking.findOneAndUpdate({ _id: booking._id, status: 'assigned' }, { $set: { status: 'confirmed', confirmedAt: new Date() } }, { returnDocument: 'after' });
 };
 
@@ -648,6 +665,12 @@ export const answerAssignment = async (driverId, assignmentId, accept) => {
   a.driverStatus = accept ? 'accepted' : 'rejected';
   a.respondedAt = new Date();
   await booking.save();
+  if (!accept) {
+    try {
+      getSocketServer()?.to(getAdminRoom()).emit('eventDriverDeclined', { bookingId: String(booking._id), code: booking.code, assignmentId: String(a._id), vehicleNumber: a.vehicleNumber, driverName: a.driverName, driverPhone: a.driverPhone });
+    } catch { /* the declined status on the booking is what admin works from */ }
+    notify({ userIds: [booking.userId], title: 'Vehicle update', body: `${booking.code}: one vehicle is being reassigned by PALKI.`, bookingId: booking._id });
+  }
   return booking;
 };
 
@@ -670,7 +693,9 @@ export const settleWithdrawal = async (id, { pay, reference = '', note = '' }) =
   if (pay) {
     await EventWallet.updateOne({ driverId: w.driverId }, { $inc: { totalWithdrawn: w.amount } });
     const wal = await EventWallet.findOne({ driverId: w.driverId }).lean();
-    await EventWalletTransaction.create({ driverId: w.driverId, type: 'withdrawal_paid', amount: 0, balanceAfter: wal?.balance || 0, withdrawalId: w._id, note: clean(reference) || 'Paid' });
+    const ref = clean(reference);
+    // amount stays 0 (the money left the balance when it was requested); settledAmount is what the driver was paid
+    await EventWalletTransaction.create({ driverId: w.driverId, type: 'withdrawal_paid', amount: 0, settledAmount: w.amount, balanceAfter: wal?.balance || 0, withdrawalId: w._id, note: ref ? `₹${w.amount} paid · Ref: ${ref}` : `₹${w.amount} paid` });
   } else {
     const wal = await EventWallet.findOneAndUpdate({ driverId: w.driverId }, { $inc: { balance: w.amount } }, { returnDocument: 'after' });
     await EventWalletTransaction.create({ driverId: w.driverId, type: 'withdrawal_release', amount: w.amount, balanceAfter: wal?.balance || 0, withdrawalId: w._id, note: clean(note) || 'Withdrawal rejected' });
@@ -689,11 +714,17 @@ export const serializeForUser = (b) => {
     items: o.items, pricing: o.pricing, adjustments: o.adjustments,
     // the customer sees which vehicles are coming, never what each one earns
     // The completion OTP is for the customer to read out; once the trip is over it is hidden again.
-    vehicles: (o.assignments || []).map((a) => ({
-      assignmentId: String(a._id), categoryName: a.categoryName, vehicleName: a.vehicleName, vehicleNumber: a.vehicleNumber, driverName: a.driverName, driverPhone: a.driverPhone,
-      tripStartedAt: a.tripStartedAt, tripEndedAt: a.tripEndedAt, tripEndedBy: a.tripEndedBy || '',
-      endOtp: ['confirmed', 'ongoing'].includes(o.status) && !a.tripEndedAt ? (a.endOtp || '') : '',
-    })),
+    // A declined vehicle shows no driver details: it is being replaced.
+    vehicles: (o.assignments || []).map((a) => {
+      const rejected = a.driverStatus === 'rejected';
+      return {
+        assignmentId: String(a._id), driverStatus: a.driverStatus || 'pending', categoryName: a.categoryName,
+        vehicleName: rejected ? '' : a.vehicleName, vehicleNumber: rejected ? '' : a.vehicleNumber,
+        driverName: rejected ? '' : a.driverName, driverPhone: rejected ? '' : a.driverPhone,
+        tripStartedAt: a.tripStartedAt, tripEndedAt: a.tripEndedAt, tripEndedBy: a.tripEndedBy || '',
+        endOtp: !rejected && ['confirmed', 'ongoing'].includes(o.status) && !a.tripEndedAt ? (a.endOtp || '') : '',
+      };
+    }),
     awaitingOvertimeToComplete: Boolean(o.awaitingOvertimeToComplete),
     payments: (o.payments || []).map((p) => ({ stage: p.stage, amount: p.amount, status: p.status, paidAt: p.paidAt })),
     due, cancelReason: o.cancelReason, refundAmount: o.refundAmount, createdAt: o.createdAt,

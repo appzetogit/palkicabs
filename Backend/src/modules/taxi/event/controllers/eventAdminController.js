@@ -177,7 +177,11 @@ export const listBookings = asyncHandler(async (req, res) => {
     EventBooking.countDocuments(f),
     EventBooking.aggregate([{ $group: { _id: '$status', count: { $sum: 1 } } }]),
   ]);
-  ok(res, { results: rows, total, page, limit, counts: Object.fromEntries(counts.map((c) => [c._id, c.count])) });
+  const results = rows.map((b) => {
+    const count = (st) => (b.assignments || []).filter((a) => a.driverStatus === st).length;
+    return { ...b, driverSummary: { accepted: count('accepted'), pending: count('pending'), rejected: count('rejected') } };
+  });
+  ok(res, { results, total, page, limit, counts: Object.fromEntries(counts.map((c) => [c._id, c.count])) });
 });
 
 export const getBooking = asyncHandler(async (req, res) => {
