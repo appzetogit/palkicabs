@@ -23,7 +23,7 @@ const EventBookingDetail = () => {
       const order = await eventApi.payOrder(id);
       const rzp = new window.Razorpay({
         key: order.keyId, amount: order.amount, currency: order.currency || 'INR', order_id: order.orderId,
-        name: 'PALKI Event Booking', description: `${b.code} · ${order.stage === 'advance' ? 'Advance' : 'Balance'}`,
+        name: 'PALKI Event Booking', description: `${b.code} · ${{ advance: 'Advance', balance: 'Balance' }[order.stage] || 'Extra charges'}`,
         theme: { color: '#0f172a' },
         modal: { ondismiss: () => setBusy(false) },
         handler: async (resp) => {
@@ -42,6 +42,17 @@ const EventBookingDetail = () => {
     setBusy(false);
   };
 
+  const finish = async () => {
+    if (!window.confirm('Finish the event now? Any running trip is stopped and all vehicles are released.')) return;
+    setBusy(true);
+    try {
+      const r = await eventApi.complete(id);
+      if (r.completed) toast.success('Event completed'); else toast('Extra time was used. Pay the extra charge to finish the event.', { icon: '⏱️' });
+      await load();
+    } catch (e) { toast.error(errMsg(e)); }
+    setBusy(false);
+  };
+
   const cancel = async () => {
     const reason = window.prompt('Why are you cancelling? (optional)');
     if (reason === null) return;
@@ -55,6 +66,7 @@ const EventBookingDetail = () => {
 
   const due = b.due || {};
   const canCancel = ['requested', 'assigned', 'confirmed'].includes(b.status);
+  const canFinish = (b.status === 'ongoing' || b.status === 'confirmed') && (!due.stage || due.stage === 'extra') && b.vehicles?.some((v) => v.tripStartedAt || b.status === 'ongoing');
 
   return (
     <div className="min-h-screen bg-slate-50 pb-32">
@@ -68,6 +80,7 @@ const EventBookingDetail = () => {
         {b.status === 'requested' ? <p className="rounded-2xl bg-amber-50 p-4 text-sm font-bold text-amber-800">We got your request. PALKI will assign vehicles and you can then pay the advance to confirm.</p> : null}
         {b.status === 'assigned' && due.stage === 'advance' ? <p className="rounded-2xl bg-indigo-50 p-4 text-sm font-bold text-indigo-800">Vehicles are ready for you. Pay {rupees(due.amount)} now to confirm the booking.</p> : null}
         {due.stage === 'extra' ? <p className="rounded-2xl bg-amber-50 p-4 text-sm font-bold text-amber-800">Extra time was used on your event. Please pay the extra charge of {rupees(due.amount)}.</p> : null}
+        {b.awaitingOvertimeToComplete && due.stage ? <p className="rounded-2xl bg-amber-50 p-4 text-sm font-bold text-amber-800">Pay the extra charge below and your event is completed.</p> : null}
         {b.status === 'ongoing' && !due.stage ? <p className="rounded-2xl bg-sky-50 p-4 text-sm font-bold text-sky-800">Your event is on. Have a great time!</p> : null}
         {b.status === 'confirmed' && due.stage === 'balance' && !due.canPay ? <p className="rounded-2xl bg-emerald-50 p-4 text-sm font-bold text-emerald-800">Confirmed. The balance of {rupees(due.amount)} is payable from {when(due.payFrom)}.</p> : null}
         {b.status === 'rejected' || b.status === 'cancelled' ? <p className="rounded-2xl bg-rose-50 p-4 text-sm font-bold text-rose-700">{b.cancelReason || (b.status === 'rejected' ? 'PALKI could not arrange vehicles for these dates.' : 'This booking was cancelled.')}{b.refundAmount ? ` Refund: ${rupees(b.refundAmount)}.` : ''}</p> : null}
@@ -86,7 +99,8 @@ const EventBookingDetail = () => {
           <p className="text-sm font-black text-slate-900">Vehicles</p>
           {b.vehicles?.length ? b.vehicles.map((v, i) => (
             <div key={i} className="flex items-center justify-between gap-3 rounded-xl border border-slate-100 p-3">
-              <div className="min-w-0"><p className="truncate text-sm font-black text-slate-900">{v.vehicleName} · {v.vehicleNumber}</p><p className="text-xs font-semibold text-slate-500">{v.categoryName} · {v.driverName}</p>{v.tripStartedAt ? <p className="text-[11px] font-bold text-sky-600">Started {when(v.tripStartedAt)}{v.tripEndedAt ? ` · Ended ${when(v.tripEndedAt)}` : ' · on the trip'}</p> : null}</div>
+              <div className="min-w-0"><p className="truncate text-sm font-black text-slate-900">{v.vehicleName} · {v.vehicleNumber}</p><p className="text-xs font-semibold text-slate-500">{v.categoryName} · {v.driverName}</p>{v.tripStartedAt ? <p className="text-[11px] font-bold text-sky-600">Started {when(v.tripStartedAt)}{v.tripEndedAt ? ` · Ended ${when(v.tripEndedAt)}${v.tripEndedBy === 'user' ? ' (by you)' : ''}` : ' · on the trip'}</p> : null}
+                {v.endOtp ? <p className="mt-1 rounded-lg bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800">Trip completion OTP: <span className="text-sm font-black tracking-widest">{v.endOtp}</span> · tell the driver only when the trip is over</p> : null}</div>
               {v.driverPhone ? <a href={`tel:${v.driverPhone}`} className="rounded-full bg-slate-900 p-2 text-white" aria-label="Call driver"><Phone size={14} /></a> : null}
             </div>
           )) : b.items.map((i, k) => <Row key={k} label={`${i.categoryName} × ${i.quantity}`} value={rupees(i.lineTotal)} />)}
@@ -105,9 +119,10 @@ const EventBookingDetail = () => {
         </section>
       </div>
 
-      {(due.stage && due.canPay) || (b.status === 'assigned' && !due.stage) || canCancel ? (
+      {(due.stage && due.canPay) || (b.status === 'assigned' && !due.stage) || canCancel || canFinish ? (
         <div className="fixed inset-x-0 bottom-0 z-30 flex gap-3 border-t border-slate-100 bg-white p-4">
           {canCancel ? <button type="button" disabled={busy} onClick={cancel} className="rounded-xl border border-rose-200 px-5 py-3 text-sm font-black text-rose-600 disabled:opacity-40">Cancel</button> : null}
+          {canFinish && !(due.stage && b.awaitingOvertimeToComplete) ? <button type="button" disabled={busy} onClick={finish} className="rounded-xl border border-slate-300 px-5 py-3 text-sm font-black text-slate-800 disabled:opacity-40">Finish event</button> : null}
           {due.stage && due.canPay ? <button type="button" disabled={busy} onClick={pay} className="flex-1 rounded-xl bg-slate-900 py-3 text-sm font-black text-white disabled:opacity-40">{busy ? 'Please wait…' : `Pay ${due.stage} ${rupees(due.amount)}`}</button> : null}
           {b.status === 'assigned' && !due.stage ? <button type="button" disabled={busy} onClick={confirmFree} className="flex-1 rounded-xl bg-slate-900 py-3 text-sm font-black text-white disabled:opacity-40">Confirm booking</button> : null}
         </div>

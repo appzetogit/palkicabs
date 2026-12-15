@@ -26,6 +26,13 @@ const TripRow = ({ a, bookingId, status, busy, onSaved }) => {
   if (!a.tripStartedAt && !live) return null;
   return (
     <div className="mt-1 w-full rounded-lg bg-slate-50 px-3 py-2 text-xs">
+      {live && !a.tripEndedAt && (a.endOtp || a.otpDisputeAt) ? (
+        <p className="mb-1 text-[11px] font-bold text-slate-600">
+          {a.endOtp ? <>Completion OTP <b className="text-sm tracking-widest text-slate-900">{a.endOtp}</b></> : null}
+          {a.otpDisputeAt ? <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">OTP issue reported {when(a.otpDisputeAt)}{a.otpDisputeNote ? ` - ${a.otpDisputeNote}` : ''}. Verify by phone, then use Set times to close the trip.</span> : null}
+        </p>
+      ) : null}
+      {a.tripEndedBy === 'user' ? <p className="mb-1 text-[11px] font-bold text-sky-700">Ended by the customer</p> : null}
       {edit ? (
         <div className="flex flex-wrap items-end gap-2">
           <label className="text-[11px] font-bold text-slate-500">Started<input type="datetime-local" className={`${inputCls} mt-0.5`} value={t.startedAt} onChange={(e) => setT({ ...t, startedAt: e.target.value })} /></label>

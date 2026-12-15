@@ -5,6 +5,8 @@ import { Zone } from '../../driver/models/Zone.js';
 import { resolveConfiguredGatewayCredentials } from '../../services/paymentGatewayService.js';
 import { resolveRouteCached } from '../../services/routeService.js';
 import { sendPushNotificationToEntities } from '../../services/pushNotificationService.js';
+import { getAdminRoom, getSocketServer } from '../../services/dispatchService.js';
+import { AdminBusinessSetting } from '../../admin/models/AdminBusinessSetting.js';
 import {
   EventBooking, EventSettings, EventType, EventVehicle, EventVehicleCategory, EventPricing,
   EventWallet, EventWalletTransaction, EventWithdrawal,
@@ -24,6 +26,7 @@ const HOLDING = ['assigned', 'confirmed', 'ongoing']; // these hold specific veh
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const clean = (v) => String(v ?? '').trim();
 const isId = (v) => mongoose.isValidObjectId(v);
+const generateEndOtp = () => String(crypto.randomInt(1000, 10000));
 
 // ---- settings ------------------------------------------------------------------
 export const getSettings = async () =>
@@ -38,7 +41,21 @@ export const updateSettings = async (body = {}) => {
       set[k] = v;
     }
   }
+  for (const k of ['supportPhone', 'supportWhatsapp']) {
+    if (body[k] !== undefined) set[k] = clean(body[k]).slice(0, 20);
+  }
   return EventSettings.findOneAndUpdate({ key: 'default' }, { $set: set }, { upsert: true, returnDocument: 'after' }).lean();
+};
+
+/** The helpline drivers can call: the event setting first, else the business contact number (placeholders ignored). */
+export const resolveSupportContact = async (settings) => {
+  const real = (v) => { const t = clean(v); return t && !/^([0-9])\1{9}$/.test(t) ? t : ''; };
+  let phone = real(settings.supportPhone);
+  if (!phone) {
+    const biz = await AdminBusinessSetting.findOne({ scope: 'default' }).select('general.contact_phone_1').lean();
+    phone = real(biz?.general?.contact_phone_1);
+  }
+  return { supportPhone: phone, supportWhatsapp: real(settings.supportWhatsapp) };
 };
 
 // ---- zone, distance, window --------------------------------------------------------
@@ -218,6 +235,7 @@ export const assignVehicles = async (bookingId, vehicleIds = []) => {
       amount: item.unitTotal, driverShare: split.driverShare, adminShare: split.adminShare,
       // admin vehicles have no app login: they are told by phone, so they count as accepted
       driverStatus: v.ownerType === 'admin' ? 'accepted' : 'pending',
+      endOtp: generateEndOtp(),
     };
   });
   if (booking.status === 'requested') { booking.status = 'assigned'; booking.assignedAt = new Date(); }
@@ -225,6 +243,20 @@ export const assignVehicles = async (bookingId, vehicleIds = []) => {
   notify({ userIds: [booking.userId], title: 'Vehicles ready for your event', body: `${booking.code}: pay the advance to confirm your booking.`, bookingId: booking._id });
   notify({ driverIds: driversOf(booking), title: 'New event job', body: `${booking.code}: your vehicle was picked for an event. Open Event Bookings to accept.`, bookingId: booking._id });
   return booking;
+};
+
+/**
+ * Bookings assigned before completion OTPs existed have none. Gives each active vehicle one,
+ * atomically (an OTP that already exists is never replaced), and returns the booking as stored.
+ */
+export const ensureAssignmentEndOtps = async (booking) => {
+  if (!booking || !['assigned', 'confirmed', 'ongoing'].includes(booking.status)) return booking;
+  const missing = booking.assignments.filter((a) => !a.endOtp);
+  if (!missing.length) return booking;
+  for (const a of missing) {
+    await EventBooking.updateOne({ _id: booking._id, assignments: { $elemMatch: { _id: a._id, endOtp: '' } } }, { $set: { 'assignments.$.endOtp': generateEndOtp() } });
+  }
+  return EventBooking.findById(booking._id);
 };
 
 // ---- payments ----------------------------------------------------------------------------------------
@@ -300,6 +332,10 @@ export const verifyPayment = async (booking, userId, { orderId, paymentId, signa
   if (!updated) throw new ApiError(409, 'This booking was already updated');
   if (due.stage === 'extra') {
     notify({ userIds: [updated.userId], title: 'Payment received', body: `${updated.code}: extra charges paid. Thank you.`, bookingId: updated._id });
+  }
+  if (due.stage !== 'advance') {
+    const completed = await autoCompleteIfSettled(updated);
+    if (completed) return completed;
   }
   if (to === 'confirmed') {
     notify({ userIds: [updated.userId], title: 'Event booking confirmed', body: `${updated.code} is confirmed. The balance is payable on the event day.`, bookingId: updated._id });
@@ -411,7 +447,7 @@ export const completeBooking = async (bookingId) => {
   // fully prepaid bookings never go through "ongoing", so they may be completed from confirmed
   const prepaid = current.status === 'confirmed' && paymentDue(current).amount === 0;
   if (current.assignments.some((a) => a.tripStartedAt && !a.tripEndedAt)) throw new ApiError(409, 'A trip is still running. Record its end time first.');
-  const claimed = await EventBooking.findOneAndUpdate({ _id: bookingId, status: prepaid ? 'confirmed' : 'ongoing' }, { $set: { status: 'completed', completedAt: new Date() } }, { returnDocument: 'after' });
+  const claimed = await EventBooking.findOneAndUpdate({ _id: bookingId, status: prepaid ? 'confirmed' : 'ongoing' }, { $set: { status: 'completed', completedAt: new Date(), awaitingOvertimeToComplete: false } }, { returnDocument: 'after' });
   if (!claimed) throw new ApiError(409, 'Only an ongoing booking (balance paid) can be completed');
   for (const a of claimed.assignments) {
     if (a.settledAt || a.ownerType !== 'driver' || !a.driverId) continue;
@@ -456,18 +492,119 @@ export const startTrip = async ({ bookingId = null, assignmentId, driverId = nul
   return EventBooking.findById(booking._id);
 };
 
-export const endTrip = async ({ bookingId = null, assignmentId, driverId = null, by = 'driver' }) => {
-  const { booking, a } = await loadAssignment({ bookingId, assignmentId, driverId });
+const sameCode = (given, expected) => {
+  const g = Buffer.from(given); const e = Buffer.from(expected);
+  return g.length === e.length && crypto.timingSafeEqual(g, e);
+};
+
+/** Charges the real overtime of every finished vehicle once; returns the total added. */
+export const applyPendingOvertimeAdjustments = async (booking) => {
+  let added = 0;
+  for (const r of await overtimeSuggestions(booking)) {
+    if (r.suggested <= 0) continue;
+    await addAdjustment(booking._id, { label: `Overtime: ${r.vehicle}`, amount: r.suggested, assignmentId: r.assignmentId });
+    added = round2(added + r.suggested);
+  }
+  return added;
+};
+
+/** Completes a booking whose trips are over and which owes nothing; true overtime still waiting is left for the payment to finish. */
+const autoCompleteIfSettled = async (booking) => {
+  const fresh = await EventBooking.findById(booking._id);
+  if (!fresh || !['confirmed', 'ongoing'].includes(fresh.status) || paymentDue(fresh).amount > 0) return null;
+  if (fresh.assignments.some((a) => a.tripStartedAt && !a.tripEndedAt)) return null;
+  if (!fresh.assignments.some((a) => a.tripEndedAt)) return null; // the event has not run yet
+  const allFinished = fresh.assignments.every((a) => a.tripEndedAt || (a.ownerType === 'admin' && !a.tripStartedAt));
+  if (!allFinished && !fresh.awaitingOvertimeToComplete) return null;
+  return completeBooking(fresh._id);
+};
+
+export const endTrip = async ({ bookingId = null, assignmentId, driverId = null, by = 'driver', otp = '' }) => {
+  const loaded = await loadAssignment({ bookingId, assignmentId, driverId });
+  const { a } = loaded;
+  let { booking } = loaded;
   if (!['confirmed', 'ongoing'].includes(booking.status)) throw new ApiError(409, 'The booking is not active');
   if (!a.tripStartedAt) throw new ApiError(409, 'Start the trip first');
   if (a.tripEndedAt) throw new ApiError(409, 'This trip has already ended');
+
+  if (by === 'driver') {
+    const code = clean(otp);
+    if (!/^\d{4}$/.test(code)) throw new ApiError(400, 'Enter the 4-digit completion OTP from the customer');
+    if (!a.endOtp) {
+      await ensureAssignmentEndOtps(booking); // older booking: the customer now has a code to read out
+      throw new ApiError(409, 'Ask the customer for the 4-digit completion OTP shown in their booking, then try again');
+    }
+    if (!sameCode(code, String(a.endOtp))) throw new ApiError(400, 'Invalid OTP. Ask the customer for the 4-digit trip completion OTP, or contact support.');
+  }
+
+  const now = new Date();
   const r = await EventBooking.updateOne(
     tripFilter(booking._id, assignmentId, { assignments: { $elemMatch: { _id: a._id, tripEndedAt: null } } }),
-    { $set: { 'assignments.$.tripEndedAt': new Date(), 'assignments.$.tripEndedBy': by } },
+    { $set: { 'assignments.$.tripEndedAt': now, 'assignments.$.tripEndedBy': by, ...(by === 'driver' ? { 'assignments.$.endOtpVerifiedAt': now } : {}) } },
   );
   if (!r.modifiedCount) throw new ApiError(409, 'This trip has already ended');
   notify({ userIds: [booking.userId], title: 'Event trip finished', body: `${booking.code}: ${a.vehicleName} ${a.vehicleNumber} finished the trip.`, bookingId: booking._id });
+
+  // The last vehicle home closes the event, once the overtime it ran up is on the bill and paid.
+  booking = await EventBooking.findById(booking._id);
+  if (booking.assignments.every((x) => x.tripEndedAt || (x.ownerType === 'admin' && !x.tripStartedAt))) {
+    await applyPendingOvertimeAdjustments(booking);
+    const fresh = await EventBooking.findById(booking._id);
+    const due = paymentDue(fresh);
+    if (due.amount === 0) await completeBooking(fresh._id);
+    else if (due.stage === 'extra') await EventBooking.updateOne({ _id: fresh._id }, { $set: { awaitingOvertimeToComplete: true } });
+  }
   return EventBooking.findById(booking._id);
+};
+
+/** The driver could not get the customer's OTP: flag it so support can verify and close the trip. */
+export const reportOtpDispute = async ({ assignmentId, driverId, reason = '' }) => {
+  const { booking, a } = await loadAssignment({ assignmentId, driverId });
+  if (!['confirmed', 'ongoing'].includes(booking.status)) throw new ApiError(409, 'Booking is not active');
+  if (!a.tripStartedAt) throw new ApiError(409, 'Start the trip first');
+  if (a.tripEndedAt) throw new ApiError(409, 'This trip has already ended');
+  const note = clean(reason).slice(0, 300) || 'Customer did not share completion OTP';
+  await EventBooking.updateOne(
+    { _id: booking._id, 'assignments._id': a._id },
+    { $set: { 'assignments.$.otpDisputeAt': new Date(), 'assignments.$.otpDisputeNote': note } },
+  );
+  try {
+    getSocketServer()?.to(getAdminRoom()).emit('eventOtpDispute', { bookingId: String(booking._id), code: booking.code, vehicleNumber: a.vehicleNumber, driverPhone: a.driverPhone, note });
+  } catch { /* the flag on the booking is what support works from */ }
+  notify({ userIds: [booking.userId], title: 'Trip completion OTP', body: `${booking.code}: the driver is waiting for your 4-digit completion OTP for ${a.vehicleNumber}.`, bookingId: booking._id });
+  return EventBooking.findById(booking._id);
+};
+
+/**
+ * The customer closes the event at any time, early included, without an OTP.
+ * Running trips are stopped, real overtime is billed first (so the driver's share of it is
+ * paid), and every vehicle is released at once.
+ */
+export const completeByUser = async (bookingId, userId) => {
+  const booking = await EventBooking.findOne({ _id: bookingId, userId });
+  if (!booking) throw new ApiError(404, 'Booking not found');
+  if (booking.status === 'completed') return { completed: true, reason: null, booking };
+  if (!['confirmed', 'ongoing'].includes(booking.status)) throw new ApiError(409, `A ${booking.status} booking cannot be completed`);
+
+  const before = paymentDue(booking);
+  if (['advance', 'balance'].includes(before.stage) && before.amount > 0) {
+    throw new ApiError(409, `Please pay the ${before.stage} of ₹${before.amount} before completing the event.`);
+  }
+
+  const now = new Date();
+  await EventBooking.updateOne(
+    { _id: booking._id },
+    { $set: { 'assignments.$[run].tripEndedAt': now, 'assignments.$[run].tripEndedBy': 'user' } },
+    { arrayFilters: [{ 'run.tripStartedAt': { $ne: null }, 'run.tripEndedAt': null }] },
+  );
+
+  await applyPendingOvertimeAdjustments(await EventBooking.findById(booking._id));
+  const refreshed = await EventBooking.findById(booking._id);
+  if (paymentDue(refreshed).amount > 0) {
+    await EventBooking.updateOne({ _id: refreshed._id }, { $set: { awaitingOvertimeToComplete: true } });
+    return { completed: false, reason: 'overtime_due', booking: await EventBooking.findById(refreshed._id) };
+  }
+  return { completed: true, reason: null, booking: await completeBooking(refreshed._id) };
 };
 
 /** Admin: set or correct a vehicle's real start and end (for vehicles with no driver app, or a wrong tap). */
@@ -551,7 +688,13 @@ export const serializeForUser = (b) => {
     contactName: o.contactName, contactPhone: o.contactPhone,
     items: o.items, pricing: o.pricing, adjustments: o.adjustments,
     // the customer sees which vehicles are coming, never what each one earns
-    vehicles: (o.assignments || []).map((a) => ({ categoryName: a.categoryName, vehicleName: a.vehicleName, vehicleNumber: a.vehicleNumber, driverName: a.driverName, driverPhone: a.driverPhone, tripStartedAt: a.tripStartedAt, tripEndedAt: a.tripEndedAt })),
+    // The completion OTP is for the customer to read out; once the trip is over it is hidden again.
+    vehicles: (o.assignments || []).map((a) => ({
+      assignmentId: String(a._id), categoryName: a.categoryName, vehicleName: a.vehicleName, vehicleNumber: a.vehicleNumber, driverName: a.driverName, driverPhone: a.driverPhone,
+      tripStartedAt: a.tripStartedAt, tripEndedAt: a.tripEndedAt, tripEndedBy: a.tripEndedBy || '',
+      endOtp: ['confirmed', 'ongoing'].includes(o.status) && !a.tripEndedAt ? (a.endOtp || '') : '',
+    })),
+    awaitingOvertimeToComplete: Boolean(o.awaitingOvertimeToComplete),
     payments: (o.payments || []).map((p) => ({ stage: p.stage, amount: p.amount, status: p.status, paidAt: p.paidAt })),
     due, cancelReason: o.cancelReason, refundAmount: o.refundAmount, createdAt: o.createdAt,
   };
@@ -569,6 +712,7 @@ export const serializeForDriver = (b, driverId) => {
     vehicle: { name: a.vehicleName, number: a.vehicleNumber, category: a.categoryName },
     earning: a.driverShare, settled: Boolean(a.settledAt),
     tripStartedAt: a.tripStartedAt, tripEndedAt: a.tripEndedAt,
+    requiresEndOtp: true, tripEndedBy: a.tripEndedBy || '', otpDisputeReported: Boolean(a.otpDisputeAt), // never the OTP itself
     canStart: ['confirmed', 'ongoing'].includes(o.status) && a.driverStatus === 'accepted' && !a.tripStartedAt && Date.now() >= startOfDayIST(o.startAt).getTime(),
     canEnd: ['confirmed', 'ongoing'].includes(o.status) && Boolean(a.tripStartedAt) && !a.tripEndedAt,
     customer: live ? { name: o.contactName, phone: o.contactPhone } : null,

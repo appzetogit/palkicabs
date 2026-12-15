@@ -2,8 +2,8 @@ import { asyncHandler } from '../../../../utils/asyncHandler.js';
 import { ApiError } from '../../../../utils/ApiError.js';
 import { EventBooking, EventType } from '../models/eventModels.js';
 import {
-  buildQuote, cancelBooking, categoryAvailability, confirmWithoutAdvance, createBooking, createPaymentOrder,
-  paymentDue, serializeForUser, verifyPayment, zoneForPoint,
+  buildQuote, cancelBooking, categoryAvailability, completeByUser, confirmWithoutAdvance, createBooking, createPaymentOrder,
+  ensureAssignmentEndOtps, paymentDue, serializeForUser, verifyPayment, zoneForPoint,
 } from '../services/eventService.js';
 
 const ok = (res, data, message) => res.json({ success: true, data, message });
@@ -49,10 +49,17 @@ export const create = asyncHandler(async (req, res) => {
 
 export const list = asyncHandler(async (req, res) => {
   const rows = await EventBooking.find({ userId: userId(req) }).sort({ createdAt: -1 }).limit(100);
-  ok(res, rows.map(serializeForUser));
+  ok(res, (await Promise.all(rows.map(ensureAssignmentEndOtps))).map(serializeForUser));
 });
 
-export const get = asyncHandler(async (req, res) => ok(res, serializeForUser(await mine(req))));
+export const get = asyncHandler(async (req, res) => ok(res, serializeForUser(await ensureAssignmentEndOtps(await mine(req)))));
+
+/** Finish the event now (early finish included): stops trips, bills overtime, frees every vehicle. */
+export const complete = asyncHandler(async (req, res) => {
+  const r = await completeByUser(req.params.id, userId(req));
+  ok(res, { completed: r.completed, reason: r.reason, booking: serializeForUser(r.booking) },
+    r.completed ? 'Event completed and all vehicles released.' : 'Extra time charge due. Complete payment to finish the event.');
+});
 
 export const cancel = asyncHandler(async (req, res) => {
   const r = await cancelBooking(req.params.id, { by: 'user', reason: req.body?.reason, userId: userId(req) });

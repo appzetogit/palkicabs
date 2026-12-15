@@ -9,7 +9,7 @@ import {
 } from '../models/eventModels.js';
 import {
   addAdjustment, assignVehicles, cancelBooking, categoryAvailability, completeBooking, freeVehiclesFor,
-  getSettings, overtimeSuggestions, rejectBooking, settleWithdrawal, setTripTimes, updateSettings,
+  ensureAssignmentEndOtps, getSettings, overtimeSuggestions, rejectBooking, settleWithdrawal, setTripTimes, updateSettings,
 } from '../services/eventService.js';
 
 const ok = (res, data, message) => res.json({ success: true, data, message });
@@ -181,6 +181,7 @@ export const listBookings = asyncHandler(async (req, res) => {
 });
 
 export const getBooking = asyncHandler(async (req, res) => {
+  await ensureAssignmentEndOtps(await EventBooking.findById(req.params.id)); // so support can read out an older booking's OTP
   const b = await EventBooking.findById(req.params.id).populate('userId', 'name phone email').lean();
   if (!b) throw new ApiError(404, 'Booking not found');
   // per ordered category: what is left, and the vehicles that could be assigned

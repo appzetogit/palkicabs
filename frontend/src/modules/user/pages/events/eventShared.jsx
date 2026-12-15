@@ -17,6 +17,7 @@ export const eventApi = {
   get: (id) => api.get(`/users/events/bookings/${id}`).then(unwrap),
   cancel: (id, reason) => api.post(`/users/events/bookings/${id}/cancel`, { reason }).then(unwrap),
   confirm: (id) => api.post(`/users/events/bookings/${id}/confirm`).then(unwrap),
+  complete: (id) => api.post(`/users/events/bookings/${id}/complete`).then(unwrap),
   payOrder: (id) => api.post(`/users/events/bookings/${id}/pay/order`).then(unwrap),
   payVerify: (id, body) => api.post(`/users/events/bookings/${id}/pay/verify`, body).then(unwrap),
 };

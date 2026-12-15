@@ -4,7 +4,7 @@ import { ApiError } from '../../../../utils/ApiError.js';
 import { Zone } from '../../driver/models/Zone.js';
 import { Driver } from '../../driver/models/Driver.js';
 import { EventBooking, EventVehicle, EventVehicleCategory, EventWallet, EventWalletTransaction, EventWithdrawal } from '../models/eventModels.js';
-import { answerAssignment, endTrip, getSettings, requestWithdrawal, serializeForDriver, startTrip } from '../services/eventService.js';
+import { answerAssignment, endTrip, getSettings, reportOtpDispute, requestWithdrawal, resolveSupportContact, serializeForDriver, startTrip } from '../services/eventService.js';
 
 const ok = (res, data, message) => res.json({ success: true, data, message });
 const me = (req) => String(req.auth?.sub || '');
@@ -17,7 +17,7 @@ export const meta = asyncHandler(async (_req, res) => {
     Zone.find({ active: true }).select('name').sort({ name: 1 }).lean(),
     getSettings(),
   ]);
-  ok(res, { categories, zones, minWithdrawal: settings.minWithdrawal });
+  ok(res, { categories, zones, minWithdrawal: settings.minWithdrawal, ...(await resolveSupportContact(settings)) });
 });
 
 // ---- my event vehicles (every add or edit goes back to the admin for approval) -------------------------
@@ -84,8 +84,14 @@ export const respond = asyncHandler(async (req, res) => {
 
 export const trip = (kind) => asyncHandler(async (req, res) => {
   const run = kind === 'start' ? startTrip : endTrip;
-  const b = await run({ assignmentId: req.params.assignmentId, driverId: me(req), by: 'driver' });
+  const b = await run({ assignmentId: req.params.assignmentId, driverId: me(req), by: 'driver', otp: req.body?.otp });
   ok(res, serializeForDriver(b, me(req)).find((a) => String(a.assignmentId) === String(req.params.assignmentId)), kind === 'start' ? 'Trip started' : 'Trip ended');
+});
+
+export const otpDispute = asyncHandler(async (req, res) => {
+  const b = await reportOtpDispute({ assignmentId: req.params.assignmentId, driverId: me(req), reason: req.body?.reason });
+  const assignment = serializeForDriver(b, me(req)).find((a) => String(a.assignmentId) === String(req.params.assignmentId));
+  ok(res, { assignment, ...(await resolveSupportContact(await getSettings())) }, 'Issue reported to PALKI support. Our team will verify and close the trip.');
 });
 
 // ---- earnings and withdrawals ----------------------------------------------------------------------------------

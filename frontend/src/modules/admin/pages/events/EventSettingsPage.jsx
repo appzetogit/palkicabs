@@ -10,6 +10,11 @@ const FIELDS = [
   ['minWithdrawal', 'Minimum driver withdrawal (₹)', 'Smallest amount a driver can request from his event earnings.'],
 ];
 
+const TEXT_FIELDS = [
+  ['supportPhone', 'Support phone (drivers)', 'Shown to drivers as "Call support" when a customer will not share the trip completion OTP. Empty = the business contact number.'],
+  ['supportWhatsapp', 'Support WhatsApp (drivers)', 'Optional.'],
+];
+
 const EventSettingsPage = () => {
   const { data, loading } = useLoad(() => call('get', '/admin/events/settings'));
   const [form, setForm] = useState(null);
@@ -18,7 +23,7 @@ const EventSettingsPage = () => {
 
   const save = async () => {
     setSaving(true);
-    await act(() => call('put', '/admin/events/settings', Object.fromEntries(FIELDS.map(([k]) => [k, form[k]]))), 'Settings saved');
+    await act(() => call('put', '/admin/events/settings', Object.fromEntries([...FIELDS, ...TEXT_FIELDS].map(([k]) => [k, form[k] ?? '']))), 'Settings saved');
     setSaving(false);
   };
 
@@ -29,6 +34,11 @@ const EventSettingsPage = () => {
           {FIELDS.map(([key, label, hint]) => (
             <Field key={key} label={label} hint={hint}>
               <input type="number" min="0" className={inputCls} value={form[key] ?? ''} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
+            </Field>
+          ))}
+          {TEXT_FIELDS.map(([key, label, hint]) => (
+            <Field key={key} label={label} hint={hint}>
+              <input type="text" className={inputCls} value={form[key] ?? ''} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
             </Field>
           ))}
           <button type="button" className={btnPrimary} disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save settings'}</button>

@@ -152,7 +152,12 @@ const assignmentSchema = new Schema(
     tripStartedAt: { type: Date, default: null },
     tripEndedAt: { type: Date, default: null },
     tripStartedBy: { type: String, enum: ['driver', 'admin', ''], default: '' },
-    tripEndedBy: { type: String, enum: ['driver', 'admin', ''], default: '' },
+    tripEndedBy: { type: String, enum: ['driver', 'admin', 'user', ''], default: '' },
+    // 4-digit code the customer gives the driver to close the trip; shown to the customer and admin, never to the driver
+    endOtp: { type: String, default: '' },
+    endOtpVerifiedAt: { type: Date, default: null },
+    otpDisputeAt: { type: Date, default: null },
+    otpDisputeNote: { type: String, default: '', trim: true },
   },
   { _id: true },
 );
@@ -213,6 +218,8 @@ const eventBookingSchema = new Schema(
       index: true,
     },
     assignments: { type: [assignmentSchema], default: [] },
+    // the customer finished early but still owes overtime: paying it completes the booking
+    awaitingOvertimeToComplete: { type: Boolean, default: false },
     payments: { type: [paymentSchema], default: [] },
     adminNote: { type: String, default: '', trim: true },
     cancelReason: { type: String, default: '' },
@@ -239,6 +246,8 @@ const eventSettingsSchema = new Schema(
     freeCancelHours: { type: Number, default: 48, min: 0 }, // advance refunded in full up to this long before start
     lateCancelRefundPercent: { type: Number, default: 0, min: 0, max: 100 },
     minWithdrawal: { type: Number, default: 500, min: 0 },
+    supportPhone: { type: String, default: '', trim: true }, // helpline shown to drivers (OTP trouble)
+    supportWhatsapp: { type: String, default: '', trim: true },
   },
   { timestamps: true },
 );
