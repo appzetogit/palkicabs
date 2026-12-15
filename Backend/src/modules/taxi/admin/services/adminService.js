@@ -12760,6 +12760,18 @@ export const updateGeneralSettings = async (category, payload) => {
 
   if (appSettingsCategoryMap[category]) {
     const key = appSettingsCategoryMap[category];
+    if (key === 'wallet_setting') {
+      // A blank amount used to fall through to the "other drivers" fallback, so clearing a
+      // field did not mean zero. Store what the admin sees; reject anything that is not an amount.
+      for (const field of Object.keys(newValues).filter((name) => name.startsWith('joining_bonus_'))) {
+        const raw = String(newValues[field] ?? '').trim();
+        const amount = raw === '' ? 0 : Number(raw);
+        if (!Number.isFinite(amount) || amount < 0) {
+          throw new ApiError(400, 'Joining bonus amounts must be a number, 0 or more');
+        }
+        newValues[field] = String(amount);
+      }
+    }
     appSettings[key] = { ...(appSettings[key] || {}), ...newValues };
     appSettings.markModified(key);
     await appSettings.save();

@@ -165,7 +165,7 @@ const StepReferral = () => {
                                 <div className="min-w-0 flex-1 space-y-1">
                                     <span className="block text-[12px] font-black text-slate-900 uppercase tracking-widest">Joining Reward</span>
                                     <p className="text-[13px] text-slate-600 font-bold leading-relaxed opacity-80">
-                                        Unlock <span className="text-slate-900 font-black">₹500 Bonus</span> after you complete your first 10 rides successfully.
+                                        Get your <span className="text-slate-900 font-black">joining bonus</span> once your account is approved.
                                     </p>
                                 </div>
                             </div>
