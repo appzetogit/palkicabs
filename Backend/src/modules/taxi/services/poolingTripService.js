@@ -19,7 +19,7 @@ import { Owner } from '../admin/models/Owner.js';
 import { OwnerWalletTransaction } from '../admin/models/OwnerWalletTransaction.js';
 import { UserWallet } from '../user/models/UserWallet.js';
 import { User } from '../user/models/User.js';
-import { Driver } from '../driver/models/Driver.js';
+import { applyDriverWalletAdjustment } from '../driver/services/walletService.js';
 import { ApiError } from '../../../utils/ApiError.js';
 import { round2, seatCountOf, settleShares } from './poolingFareService.js';
 import { departureTimestamp } from './poolingOfferService.js';
@@ -82,9 +82,13 @@ export const listDriverTrips = async ({ vehicleId }) => {
   return [...groups.entries()].map(([key, g]) => {
     const trip = tripByKey[key] || null;
     const schedule = (g.route.schedules || []).find((s) => s.id === g.scheduleId) || {};
-    const live = g.bookings.filter((b) => ['confirmed', 'boarded'].includes(b.bookingStatus));
+    const isCompleted = trip?.status === 'completed';
+    // completeTrip turns boarded bookings into 'completed' and the rest into 'no_show', so a
+    // finished trip is counted from those instead of reading as empty.
+    const live = g.bookings.filter((b) => (isCompleted ? ['completed', 'no_show'] : ['confirmed', 'boarded']).includes(b.bookingStatus));
+    const seated = isCompleted ? g.bookings.filter((b) => b.bookingStatus === 'completed') : live;
     const pendingBookings = g.bookings.filter((b) => b.bookingStatus === 'pending');
-    const estimate = trip?.status === 'completed' ? [] : settleShares({ route: g.route, vehicle, bookings: live });
+    const estimate = isCompleted ? [] : settleShares({ route: g.route, vehicle, bookings: live });
     const estById = Object.fromEntries(estimate.map((e) => [e.bookingId, e]));
     const depTs = departureTimestamp(g.travelDate, schedule.departureTime);
     const isExpired =
@@ -105,7 +109,7 @@ export const listDriverTrips = async ({ vehicleId }) => {
       travelDate: g.travelDate,
       status,
       seatsInVehicle: seatCountOf(vehicle),
-      seatsBooked: live.reduce((n, b) => n + b.seatsBooked, 0),
+      seatsBooked: seated.reduce((n, b) => n + b.seatsBooked, 0),
       pendingCount: pendingBookings.length,
       canStart: status === 'scheduled' && live.length > 0 && g.travelDate <= today,
       canComplete: status === 'started',
@@ -127,7 +131,9 @@ export const listDriverTrips = async ({ vehicleId }) => {
         driverEarning: b.settledAt ? round2(b.driverEarningAmount) : (estById[String(b._id)]?.driverEarning ?? null),
       })),
       totals: {
-        collected: round2(live.reduce((n, b) => n + b.fare, 0)),
+        collected: isCompleted
+          ? round2(trip.settlement?.collected ?? live.reduce((n, b) => n + Number(b.finalFare ?? b.fare ?? 0), 0))
+          : round2(live.reduce((n, b) => n + b.fare, 0)),
         estimatedDriverEarning: round2(estimate.reduce((n, e) => n + e.driverEarning, 0)),
         settledDriverEarning: trip?.status === 'completed' ? round2(trip.settlement?.driverEarning) : null,
       },
@@ -294,7 +300,14 @@ export const completeTrip = async ({ vehicleId, routeId, scheduleId, travelDate 
   if (totals.driverEarning > 0) {
     await PoolingVehicle.updateOne({ _id: vehicleId }, { $inc: { walletBalance: totals.driverEarning, totalEarnings: totals.driverEarning } });
     if (vehicle.driverId) {
-      await Driver.updateOne({ _id: vehicle.driverId }, { $inc: { 'wallet.balance': totals.driverEarning } });
+      // Through the wallet service so the driver gets a transaction row, not just a bigger balance.
+      await applyDriverWalletAdjustment({
+        driverId: vehicle.driverId,
+        amount: totals.driverEarning,
+        type: 'ride_earning',
+        description: `Car pooling earning (${route?.routeName || 'Pooling trip'} · ${travelDate})`,
+        metadata: { source: 'car_pooling', poolingTripId: String(claimed._id), routeId: String(routeId), travelDate, riders: totals.riders },
+      }).catch((error) => console.error('Pooling driver wallet credit failed', String(vehicle._id), error.message));
     }
     if (vehicle.userId) {
       const hostRef = `pool-host-${claimed._id}`;
