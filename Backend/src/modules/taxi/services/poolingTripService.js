@@ -57,11 +57,14 @@ const tripBookings = ({ routeId, vehicleId, scheduleId, travelDate, statuses }) 
   });
 
 /** All of this vehicle's trips (grouped bookings) for the driver app. */
-export const listDriverTrips = async ({ vehicleId }) => {
-  const since = new Date(Date.now() - 45 * 86400000);
+export const listDriverTrips = async ({ vehicleId, sinceDays = 45 }) => {
+  const since = sinceDays ? new Date(Date.now() - sinceDays * 86400000) : null;
   const [vehicle, bookings] = await Promise.all([
     PoolingVehicle.findById(vehicleId).lean(),
-    PoolingBooking.find({ vehicle: vehicleId, travelDate: { $gte: since } })
+    PoolingBooking.find({
+      vehicle: vehicleId,
+      ...(since ? { travelDate: { $gte: since } } : {}),
+    })
       .populate({ path: 'user', model: User, select: 'name phone' })
       .populate({ path: 'route', model: PoolingRoute })
       .sort({ travelDate: -1, createdAt: 1 })

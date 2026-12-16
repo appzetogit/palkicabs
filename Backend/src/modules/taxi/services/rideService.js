@@ -1841,15 +1841,19 @@ export const getActiveRideForIdentity = async ({ role, entityId }) => {
   return null;
 };
 
-export const listRideHistoryForIdentity = async ({ role, entityId, limit = 50, page = 1, category = 'all' }) => {
+export const listRideHistoryForIdentity = async ({ role, entityId, limit = 50, page = 1, category = 'all', status = 'all', maxLimit = 100 }) => {
   if (!['user', 'driver'].includes(role)) {
     throw new ApiError(403, 'Only riders and drivers can access ride history');
   }
 
-  const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), 100);
+  const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), Math.max(100, Number(maxLimit) || 100));
   const safePage = Math.max(Number(page) || 1, 1);
   const query = role === 'driver' ? { driverId: entityId } : { userId: entityId };
   const normalizedCategory = String(category || 'all').trim().toLowerCase();
+  const normalizedStatus = String(status || 'all').trim().toLowerCase();
+  if (normalizedStatus === 'completed' || normalizedStatus === 'cancelled') {
+    query.status = normalizedStatus;
+  }
 
   if (normalizedCategory === 'rides') {
     query.serviceType = 'ride';
