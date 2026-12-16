@@ -371,7 +371,7 @@ driverRouter.post(
 );
 driverRouter.get(
   "/wallet",
-  authenticate(["driver"]),
+  authenticate(["driver", "pooling_driver"]),
   asyncHandler(getMyWallet),
 );
 driverRouter.get(
@@ -421,7 +421,7 @@ driverRouter.post(
   );
 driverRouter.post(
   "/wallet/withdrawals",
-  authenticate(["driver"]),
+  authenticate(["driver", "pooling_driver"]),
   asyncHandler(createDriverWithdrawalRequest),
 );
 

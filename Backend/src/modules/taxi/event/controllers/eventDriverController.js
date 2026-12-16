@@ -4,7 +4,10 @@ import { ApiError } from '../../../../utils/ApiError.js';
 import { Zone } from '../../driver/models/Zone.js';
 import { Driver } from '../../driver/models/Driver.js';
 import { EventBooking, EventVehicle, EventVehicleCategory, EventWallet, EventWalletTransaction, EventWithdrawal } from '../models/eventModels.js';
-import { answerAssignment, endTrip, getSettings, reportOtpDispute, requestWithdrawal, resolveSupportContact, serializeForDriver, startTrip } from '../services/eventService.js';
+import { answerAssignment, endTrip, getSettings, reportOtpDispute, resolveSupportContact, serializeForDriver, startTrip, syncEventWalletToDriverWallet } from '../services/eventService.js';
+import { WithdrawalRequest } from '../../admin/models/WithdrawalRequest.js';
+import { getWalletSettings } from '../../services/appSettingsService.js';
+import { serializeDriverWallet } from '../../driver/services/walletService.js';
 
 const ok = (res, data, message) => res.json({ success: true, data, message });
 const me = (req) => String(req.auth?.sub || '');
@@ -96,15 +99,58 @@ export const otpDispute = asyncHandler(async (req, res) => {
 
 // ---- earnings and withdrawals ----------------------------------------------------------------------------------
 export const earnings = asyncHandler(async (req, res) => {
-  const [wallet, tx, withdrawals] = await Promise.all([
-    EventWallet.findOne({ driverId: me(req) }).lean(),
-    EventWalletTransaction.find({ driverId: me(req) }).sort({ createdAt: -1 }).limit(50).lean(),
-    EventWithdrawal.find({ driverId: me(req) }).sort({ createdAt: -1 }).limit(30).lean(),
+  const driverId = me(req);
+  await syncEventWalletToDriverWallet(driverId);
+  const [driver, wallet, tx, withdrawals, unifiedWithdrawals] = await Promise.all([
+    Driver.findById(driverId).select('wallet').lean(),
+    EventWallet.findOne({ driverId }).lean(),
+    EventWalletTransaction.find({ driverId }).sort({ createdAt: -1 }).limit(50).lean(),
+    EventWithdrawal.find({ driverId }).sort({ createdAt: -1 }).limit(30).lean(),
+    WithdrawalRequest.find({ driver_id: driverId }).sort({ createdAt: -1 }).limit(15).lean(),
   ]);
-  ok(res, { balance: wallet?.balance || 0, totalEarned: wallet?.totalEarned || 0, totalWithdrawn: wallet?.totalWithdrawn || 0, transactions: tx, withdrawals });
+  const mainBalance = Number(driver?.wallet?.balance || 0);
+  const mappedUnified = unifiedWithdrawals.map((w) => ({
+    _id: w._id,
+    amount: w.amount,
+    status: w.status === 'completed' ? 'paid' : w.status,
+    reference: w.transactionId || '',
+    adminNote: 'Unified wallet withdrawal',
+    createdAt: w.createdAt,
+  }));
+  const allWithdrawals = [...withdrawals, ...mappedUnified].sort(
+    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+  );
+  ok(res, {
+    balance: mainBalance,
+    totalEarned: wallet?.totalEarned || 0,
+    totalWithdrawn: wallet?.totalWithdrawn || 0,
+    transactions: tx,
+    withdrawals: allWithdrawals.slice(0, 30),
+  });
 });
 
 export const withdraw = asyncHandler(async (req, res) => {
-  const driver = await Driver.findById(me(req)).select('bankDetails').lean();
-  ok(res, await requestWithdrawal(me(req), req.body?.amount, driver?.bankDetails || {}), 'Withdrawal requested');
+  const driverId = me(req);
+  await syncEventWalletToDriverWallet(driverId);
+  const driver = await Driver.findById(driverId);
+  if (!driver) throw new ApiError(404, 'Driver not found');
+
+  const wallet = await serializeDriverWallet(driver);
+  const walletSettings = await getWalletSettings();
+  const amt = Math.round(Number(req.body?.amount || 0) * 100) / 100;
+  const minTransfer = Number(wallet.minimumTransferAmount ?? walletSettings.minimum_wallet_amount_for_transfer ?? 0);
+  if (!wallet.isTransferEnabled) throw new ApiError(403, 'Withdrawals are disabled by admin');
+  if (!Number.isFinite(amt) || amt <= 0) throw new ApiError(400, 'Amount must be greater than zero');
+  if (minTransfer > 0 && amt < minTransfer) throw new ApiError(400, `Minimum withdrawal is ₹${minTransfer}`);
+  if (amt > Number(wallet.balance || 0)) throw new ApiError(400, 'Withdrawal amount cannot exceed wallet balance');
+
+  const created = await WithdrawalRequest.create({
+    transactionId: `wdr_${Date.now().toString(36)}`,
+    driver_id: driverId,
+    amount: amt,
+    payment_method: 'bank_transfer',
+    bank_details_snapshot: driver.bankDetails || {},
+    status: 'pending',
+  });
+  ok(res, { _id: created._id, amount: created.amount, status: created.status, createdAt: created.createdAt }, 'Withdrawal request sent to admin');
 });

@@ -9,6 +9,7 @@ import { PoolingVehicle } from '../../admin/models/PoolingVehicle.js';
 import '../../admin/models/PoolingRoute.js';
 import { EventBooking, EventWallet } from '../../event/models/eventModels.js';
 import { findPoolingVehicleForDriver } from '../../services/poolingOfferService.js';
+import { syncEventWalletToDriverWallet } from '../../event/services/eventService.js';
 
 const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -118,8 +119,11 @@ export const getUnifiedDriverEarnings = asyncHandler(async (req, res) => {
   let driver = null;
   let vehicle = null;
   if (req.auth.role === 'pooling_driver') {
-    vehicle = await PoolingVehicle.findById(req.auth.sub).select('walletBalance').lean();
+    vehicle = await PoolingVehicle.findById(req.auth.sub).select('walletBalance driverId').lean();
     if (!vehicle) throw new ApiError(404, 'Pooling vehicle not found');
+    if (vehicle.driverId) {
+      driver = await Driver.findById(vehicle.driverId).lean();
+    }
   } else {
     driver = await Driver.findById(req.auth.sub).lean();
     if (!driver) throw new ApiError(404, 'Driver not found');
@@ -129,6 +133,10 @@ export const getUnifiedDriverEarnings = asyncHandler(async (req, res) => {
   const starts = periodStarts();
   const since = starts.month.previousFrom; // the oldest instant any of the three periods compares with
   const driverId = driver?._id;
+  if (driverId) {
+    await syncEventWalletToDriverWallet(driverId);
+    driver = await Driver.findById(driverId).lean();
+  }
   const [rides, pooling, events, eventWallet] = await Promise.all([
     driverId ? rideItems(driverId, since) : [],
     poolingItems(vehicle?._id, since),

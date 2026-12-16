@@ -2271,15 +2271,24 @@ export const updateRideLifecycle = async ({ rideId, driverId, nextStatus, paymen
     ? String(collectedVia).trim().toLowerCase()
     : '';
 
-  // A rider who already paid the fare online in the app: the money reached ZI
-  // CAB and the driver's wallet, so whatever the driver taps it is recorded as
+  // A rider who already paid the fare online in the app: the money reached PALKI
+  // and the driver's wallet, so whatever the driver taps it is recorded as
   // online. Settlement stays cash-like either way (see verifyRazorpayRideFare).
   const paidOnlineByRider = ride.driverPaymentCollection?.source === 'rider_fare_online'
     && String(ride.driverPaymentCollection?.status || '').toLowerCase() === 'paid';
+  const bookedOnline = ['online', 'wallet'].includes(
+    String(ride.paymentMethod || '').trim().toLowerCase(),
+  );
 
   if (paidOnlineByRider) {
     ride.collectedVia = 'online';
     ride.paymentMethod = 'cash';
+  } else if (bookedOnline) {
+    // An online/wallet-booked ride must keep paymentMethod = 'online' even if the
+    // client sent a collection tender on completion, so settleCompletedRideWallet
+    // credits driverEarnings instead of deducting commission as a cash ride.
+    ride.collectedVia = 'online';
+    ride.paymentMethod = 'online';
   } else if (['cash', 'upi'].includes(normalizedCollectedVia)) {
     // Driver collected the fare directly — cash in hand, or into their own UPI
     // via their personal QR. Either way the money never reached the platform,

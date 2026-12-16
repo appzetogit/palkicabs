@@ -5,8 +5,9 @@ import { Zone } from '../../driver/models/Zone.js';
 import { resolveConfiguredGatewayCredentials } from '../../services/paymentGatewayService.js';
 import { resolveRouteCached } from '../../services/routeService.js';
 import { incrementDriverTodaySummaryForCompletedRide } from '../../driver/services/driverTodaySummaryService.js';
+import { applyDriverWalletAdjustment } from '../../driver/services/walletService.js';
 import { sendPushNotificationToEntities } from '../../services/pushNotificationService.js';
-import { getAdminRoom, getSocketServer } from '../../services/dispatchService.js';
+import { emitToDriver, getAdminRoom, getSocketServer } from '../../services/dispatchService.js';
 import { AdminBusinessSetting } from '../../admin/models/AdminBusinessSetting.js';
 import {
   EventBooking, EventSettings, EventType, EventVehicle, EventVehicleCategory, EventPricing,
@@ -447,9 +448,89 @@ export const addAdjustment = async (bookingId, { label, amount, assignmentId = n
   return booking;
 };
 
+/**
+ * Atomically moves any legacy positive balance out of EventWallet into the
+ * driver's single unified Driver.wallet so old event earnings become withdrawable
+ * from the unified Wallet screen without double-crediting.
+ */
+export const syncEventWalletToDriverWallet = async (driverId) => {
+  if (!driverId) return 0;
+  const legacy = await EventWallet.findOneAndUpdate(
+    { driverId, balance: { $gt: 0 } },
+    { $set: { balance: 0 } },
+    { returnDocument: 'before' },
+  ).lean();
+  const amount = round2(legacy?.balance || 0);
+  if (amount <= 0) return 0;
+
+  try {
+    const result = await applyDriverWalletAdjustment({
+      driverId,
+      amount,
+      type: 'adjustment',
+      description: 'Event wallet balance merged into main wallet',
+      metadata: { source: 'event_wallet_migration' },
+    });
+    await EventWalletTransaction.create({
+      driverId,
+      type: 'withdrawal_paid',
+      amount: -amount,
+      settledAmount: amount,
+      balanceAfter: 0,
+      note: 'Transferred to unified Driver Wallet',
+    });
+    if (result?.wallet) {
+      emitToDriver(driverId, 'driver:wallet:updated', {
+        wallet: result.wallet,
+        transaction: result.transaction,
+      });
+    }
+    return amount;
+  } catch (error) {
+    // Restore the legacy balance if main-wallet credit failed so money is never lost.
+    await EventWallet.updateOne({ driverId }, { $inc: { balance: amount } }).catch(() => null);
+    console.error('Event wallet migration failed', String(driverId), error?.message || error);
+    return 0;
+  }
+};
+
 export const creditEventWallet = async (driverId, amount, { bookingId = null, note = '' } = {}) => {
-  const wallet = await EventWallet.findOneAndUpdate({ driverId }, { $inc: { balance: amount, totalEarned: amount }, $setOnInsert: { driverId } }, { upsert: true, returnDocument: 'after' });
-  await EventWalletTransaction.create({ driverId, type: 'earning', amount, balanceAfter: wallet.balance, bookingId, note });
+  const wallet = await EventWallet.findOneAndUpdate(
+    { driverId },
+    { $inc: { totalEarned: amount }, $setOnInsert: { driverId, balance: 0 } },
+    { upsert: true, returnDocument: 'after' },
+  );
+  const walletResult = await applyDriverWalletAdjustment({
+    driverId,
+    amount,
+    type: 'ride_earning',
+    description: note ? `Event earning (${note})` : 'Event booking earning',
+    metadata: {
+      source: 'event_booking',
+      bookingId: bookingId ? String(bookingId) : null,
+      note,
+    },
+  });
+  await EventWalletTransaction.create({
+    driverId,
+    type: 'earning',
+    amount,
+    balanceAfter: Number(walletResult?.wallet?.balance || 0),
+    bookingId,
+    note,
+  });
+  if (walletResult?.transaction) {
+    emitToDriver(driverId, 'driver:wallet:updated', {
+      wallet: walletResult.wallet,
+      transaction: walletResult.transaction,
+      notification: {
+        id: `event-earning-${bookingId || Date.now()}`,
+        title: 'Event earnings added',
+        body: `Rs ${round2(amount)} credited to your wallet.`,
+        sentAt: new Date().toISOString(),
+      },
+    });
+  }
   return wallet;
 };
 
@@ -486,7 +567,7 @@ export const completeBooking = async (bookingId) => {
     }).catch((error) => console.error('Event today summary update failed', String(a.driverId), error.message));
   }
   notify({ userIds: [claimed.userId], title: 'Event completed', body: `${claimed.code} is completed. Thank you for choosing PALKI.`, bookingId: claimed._id });
-  notify({ driverIds: claimed.assignments.filter((a) => a.ownerType === 'driver').map((a) => a.driverId), title: 'Event earnings added', body: `${claimed.code}: your earnings were added to the event wallet.`, bookingId: claimed._id });
+  notify({ driverIds: claimed.assignments.filter((a) => a.ownerType === 'driver').map((a) => a.driverId), title: 'Event earnings added', body: `${claimed.code}: your earnings were added to your wallet.`, bookingId: claimed._id });
   return EventBooking.findById(claimed._id);
 };
 

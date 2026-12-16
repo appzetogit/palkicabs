@@ -77,6 +77,7 @@ import {
 } from "../services/poolingOnboardingService.js";
 import { assertActiveSession, signSessionToken, verifyAccessToken } from "../../services/tokenService.js";
 import { clearDriverActiveRideIfStale } from "../../services/rideService.js";
+import { syncEventWalletToDriverWallet } from "../../event/services/eventService.js";
 import { getWalletSettings } from "../../services/appSettingsService.js";
 import { RIDE_LIVE_STATUS, RIDE_STATUS } from "../../constants/index.js";
 import {
@@ -4414,17 +4415,50 @@ export const getMyWallet = async (req, res) => {
     return;
   }
 
-  const driver = await Driver.findById(req.auth.sub);
+  let targetDriverId = req.auth.sub;
+  if (String(req.auth?.role || "").toLowerCase() === "pooling_driver") {
+    const pv = await PoolingVehicle.findById(req.auth.sub).select("driverId walletBalance").lean();
+    if (!pv) {
+      throw new ApiError(404, "Pooling vehicle not found");
+    }
+    if (!pv.driverId) {
+      res.json({
+        success: true,
+        data: {
+          wallet: {
+            balance: Number(pv.walletBalance || 0),
+            cashLimit: 0,
+            minimumBalanceForOrders: 0,
+            availableForOrders: Number(pv.walletBalance || 0),
+            isWalletEnabled: true,
+            isTransferEnabled: true,
+            minimumTopUpAmount: 0,
+            minimumTransferAmount: 0,
+            isBlocked: false,
+          },
+          transactions: [],
+          withdrawalRequests: [],
+          settings: await getWalletSettings(),
+        },
+      });
+      return;
+    }
+    targetDriverId = String(pv.driverId);
+  }
+
+  await syncEventWalletToDriverWallet(targetDriverId);
+
+  const driver = await Driver.findById(targetDriverId);
 
   if (!driver) {
     throw new ApiError(404, "Driver not found");
   }
 
-  const transactions = await WalletTransaction.find({ driverId: req.auth.sub })
+  const transactions = await WalletTransaction.find({ driverId: targetDriverId })
     .sort({ createdAt: -1 })
     .limit(50)
     .lean();
-  const withdrawalRequests = await WithdrawalRequest.find({ driver_id: req.auth.sub })
+  const withdrawalRequests = await WithdrawalRequest.find({ driver_id: targetDriverId })
     .sort({ createdAt: -1 })
     .limit(10)
     .lean();
@@ -6267,7 +6301,17 @@ export const updateBusDriverLiveTripStatus = async (req, res) => {
 };
 
 export const createDriverWithdrawalRequest = async (req, res) => {
-  const driver = await Driver.findById(req.auth.sub);
+  let targetDriverId = req.auth.sub;
+  if (String(req.auth?.role || "").toLowerCase() === "pooling_driver") {
+    const pv = await PoolingVehicle.findById(req.auth.sub).select("driverId").lean();
+    if (!pv?.driverId) {
+      throw new ApiError(400, "Link a main driver account to request bank withdrawals");
+    }
+    targetDriverId = String(pv.driverId);
+  }
+
+  await syncEventWalletToDriverWallet(targetDriverId);
+  const driver = await Driver.findById(targetDriverId);
 
   if (!driver) {
     throw new ApiError(404, "Driver not found");
@@ -6299,7 +6343,7 @@ export const createDriverWithdrawalRequest = async (req, res) => {
   }
 
   const pendingRequest = await WithdrawalRequest.findOne({
-    driver_id: req.auth.sub,
+    driver_id: targetDriverId,
     amount,
     status: 'pending',
   })
@@ -6312,7 +6356,7 @@ export const createDriverWithdrawalRequest = async (req, res) => {
 
   const created = await WithdrawalRequest.create({
     transactionId: `wdr_${Date.now().toString(36)}`,
-    driver_id: req.auth.sub,
+    driver_id: targetDriverId,
     amount: Math.round(amount * 100) / 100,
     payment_method: paymentMethod,
     bank_details_snapshot: serializeDriverBankDetails(driver.bankDetails || {}),
