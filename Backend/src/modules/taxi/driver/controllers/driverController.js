@@ -6379,7 +6379,7 @@ export const createDriverWithdrawalRequest = async (req, res) => {
     success: true,
     data: {
       request: created,
-      wallet,
+      wallet: await serializeDriverWallet(driver),
     },
     message: "Withdrawal request sent to admin",
   });

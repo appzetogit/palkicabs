@@ -108,7 +108,13 @@ export const earnings = asyncHandler(async (req, res) => {
     EventWithdrawal.find({ driverId }).sort({ createdAt: -1 }).limit(30).lean(),
     WithdrawalRequest.find({ driver_id: driverId }).sort({ createdAt: -1 }).limit(15).lean(),
   ]);
-  const mainBalance = Number(driver?.earningsBalance || 0);
+  const rawEarnings = Number(driver?.earningsBalance || 0);
+  const pendingWithdrawal = Math.round(
+    unifiedWithdrawals
+      .filter((w) => String(w.status || '').toLowerCase() === 'pending')
+      .reduce((sum, w) => sum + Number(w.amount || 0), 0) * 100,
+  ) / 100;
+  const availableEarnings = Math.round(Math.max(0, rawEarnings - pendingWithdrawal) * 100) / 100;
   const mappedUnified = unifiedWithdrawals.map((w) => ({
     _id: w._id,
     amount: w.amount,
@@ -121,7 +127,10 @@ export const earnings = asyncHandler(async (req, res) => {
     (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
   );
   ok(res, {
-    balance: mainBalance,
+    balance: availableEarnings,
+    earningsBalance: rawEarnings,
+    pendingWithdrawal,
+    availableEarnings,
     totalEarned: wallet?.totalEarned || 0,
     totalWithdrawn: wallet?.totalWithdrawn || 0,
     transactions: tx,
@@ -142,7 +151,9 @@ export const withdraw = asyncHandler(async (req, res) => {
   if (!wallet.isTransferEnabled) throw new ApiError(403, 'Withdrawals are disabled by admin');
   if (!Number.isFinite(amt) || amt <= 0) throw new ApiError(400, 'Amount must be greater than zero');
   if (minTransfer > 0 && amt < minTransfer) throw new ApiError(400, `Minimum withdrawal is ₹${minTransfer}`);
-  if (amt > Number(wallet.earningsBalance || 0)) throw new ApiError(400, 'Withdrawal amount cannot exceed withdrawable earnings balance');
+  if (amt > Number(wallet.availableEarnings ?? wallet.earningsBalance ?? 0)) {
+    throw new ApiError(400, 'Withdrawal amount cannot exceed available earnings balance');
+  }
 
   const created = await WithdrawalRequest.create({
     transactionId: `wdr_${Date.now().toString(36)}`,

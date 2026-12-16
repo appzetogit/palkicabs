@@ -8,6 +8,7 @@ import { PoolingTrip } from '../../admin/models/PoolingTrip.js';
 import { PoolingVehicle } from '../../admin/models/PoolingVehicle.js';
 import '../../admin/models/PoolingRoute.js';
 import { EventBooking, EventWallet } from '../../event/models/eventModels.js';
+import { WithdrawalRequest } from '../../admin/models/WithdrawalRequest.js';
 import { findPoolingVehicleForDriver } from '../../services/poolingOfferService.js';
 import { syncEventWalletToDriverWallet } from '../../event/services/eventService.js';
 
@@ -137,15 +138,24 @@ export const getUnifiedDriverEarnings = asyncHandler(async (req, res) => {
     await syncEventWalletToDriverWallet(driverId);
     driver = await Driver.findById(driverId).lean();
   }
-  const [rides, pooling, events, eventWallet] = await Promise.all([
+  const [rides, pooling, events, eventWallet, pendingAgg] = await Promise.all([
     driverId ? rideItems(driverId, since) : [],
     poolingItems(vehicle?._id, since),
     eventItems(driverId, since),
     driverId ? EventWallet.findOne({ driverId }).select('balance').lean() : null,
+    driverId
+      ? WithdrawalRequest.aggregate([
+          { $match: { driver_id: driver._id, status: 'pending' } },
+          { $group: { _id: null, total: { $sum: '$amount' } } },
+        ])
+      : [],
   ]);
   const all = [...rides, ...pooling, ...events].sort((a, b) => b.completedAt - a.completedAt);
 
   const items = all.filter((item) => item.completedAt >= starts[period].from && (category === 'all' || item.category === category));
+  const rawEarnings = round2(driver ? driver.earningsBalance : vehicle?.walletBalance);
+  const pendingWithdrawal = round2(pendingAgg?.[0]?.total || 0);
+  const availableEarnings = round2(Math.max(0, rawEarnings - pendingWithdrawal));
 
   res.json({
     success: true,
@@ -153,8 +163,10 @@ export const getUnifiedDriverEarnings = asyncHandler(async (req, res) => {
     data: {
       periods: Object.fromEntries(PERIODS.map((name) => [name, summarize(all, starts[name])])),
       wallets: {
-        mainBalance: round2(driver ? driver.earningsBalance : vehicle?.walletBalance),
-        earningsBalance: round2(driver ? driver.earningsBalance : vehicle?.walletBalance),
+        mainBalance: availableEarnings,
+        earningsBalance: rawEarnings,
+        pendingWithdrawal,
+        availableEarnings,
         rechargeBalance: round2(driver ? driver.wallet?.balance : 0),
         eventBalance: round2(eventWallet?.balance),
       },

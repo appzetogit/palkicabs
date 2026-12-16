@@ -7,6 +7,7 @@ import { Driver } from '../models/Driver.js';
 import { WalletTransaction } from '../models/WalletTransaction.js';
 import { Ride } from '../../user/models/Ride.js';
 import { DriverSubscription } from '../models/DriverSubscription.js';
+import { WithdrawalRequest } from '../../admin/models/WithdrawalRequest.js';
 import { getWalletSettings } from '../../services/appSettingsService.js';
 import {
   getActiveDriverSubscription,
@@ -177,14 +178,27 @@ const isCoveredBySubscription = async (driverId, { session } = {}) => {
   return Boolean(await getActiveDriverSubscription(driverId, { session }));
 };
 
-export const serializeDriverWallet = async (driver) => {
+export const serializeDriverWallet = async (driver, { session = null } = {}) => {
   const wallet = await getWalletSnapshot(driver);
   const isBelowMinimumBalance = wallet.balance < wallet.minimumBalanceForOrders;
-  const covered = await isCoveredBySubscription(driver._id);
+  const covered = await isCoveredBySubscription(driver._id, { session });
+
+  const aggQuery = WithdrawalRequest.aggregate([
+    { $match: { driver_id: driver._id, status: 'pending' } },
+    { $group: { _id: null, total: { $sum: '$amount' } } },
+  ]);
+  if (session) aggQuery.session(session);
+  const pendingAgg = await aggQuery;
+
+  const earningsBalance = Math.round(Math.max(0, Number(driver?.earningsBalance || 0)) * 100) / 100;
+  const pendingWithdrawal = Math.round(Math.max(0, Number(pendingAgg[0]?.total || 0)) * 100) / 100;
+  const availableEarnings = Math.round(Math.max(0, earningsBalance - pendingWithdrawal) * 100) / 100;
 
   return {
     balance: wallet.balance,
-    earningsBalance: Math.round(Math.max(0, Number(driver?.earningsBalance || 0)) * 100) / 100,
+    earningsBalance,
+    pendingWithdrawal,
+    availableEarnings,
     totalWithdrawnEarnings: Math.round(Math.max(0, Number(driver?.totalWithdrawnEarnings || 0)) * 100) / 100,
     cashLimit: wallet.cashLimit,
     minimumBalanceForOrders: wallet.minimumBalanceForOrders,
