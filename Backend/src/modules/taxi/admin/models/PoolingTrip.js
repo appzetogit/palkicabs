@@ -29,5 +29,6 @@ const poolingTripSchema = new mongoose.Schema(
 );
 
 poolingTripSchema.index({ route: 1, vehicle: 1, scheduleId: 1, travelDate: 1 }, { unique: true });
+poolingTripSchema.index({ vehicle: 1, status: 1, completedAt: -1 });
 
 export const PoolingTrip = mongoose.models.TaxiPoolingTrip || mongoose.model('TaxiPoolingTrip', poolingTripSchema);

@@ -4,6 +4,7 @@ import { ApiError } from '../../../../utils/ApiError.js';
 import { Zone } from '../../driver/models/Zone.js';
 import { resolveConfiguredGatewayCredentials } from '../../services/paymentGatewayService.js';
 import { resolveRouteCached } from '../../services/routeService.js';
+import { incrementDriverTodaySummaryForCompletedRide } from '../../driver/services/driverTodaySummaryService.js';
 import { sendPushNotificationToEntities } from '../../services/pushNotificationService.js';
 import { getAdminRoom, getSocketServer } from '../../services/dispatchService.js';
 import { AdminBusinessSetting } from '../../admin/models/AdminBusinessSetting.js';
@@ -475,7 +476,14 @@ export const completeBooking = async (bookingId) => {
     const credit = round2(a.driverShare + extraShare);
     if (credit <= 0) continue;
     const marked = await EventBooking.updateOne({ _id: claimed._id, 'assignments._id': a._id, 'assignments.settledAt': null }, { $set: { 'assignments.$.settledAt': new Date(), 'assignments.$.driverShare': credit } });
-    if (marked.modifiedCount) await creditEventWallet(a.driverId, credit, { bookingId: claimed._id, note: `${claimed.code} - ${a.vehicleNumber}` });
+    if (!marked.modifiedCount) continue;
+    await creditEventWallet(a.driverId, credit, { bookingId: claimed._id, note: `${claimed.code} - ${a.vehicleNumber}` });
+    await incrementDriverTodaySummaryForCompletedRide({
+      driverId: a.driverId,
+      completedAt: claimed.completedAt,
+      driverEarnings: credit,
+      distanceMeters: Math.round((claimed.distanceKm || 0) * 2 * 1000),
+    }).catch((error) => console.error('Event today summary update failed', String(a.driverId), error.message));
   }
   notify({ userIds: [claimed.userId], title: 'Event completed', body: `${claimed.code} is completed. Thank you for choosing PALKI.`, bookingId: claimed._id });
   notify({ driverIds: claimed.assignments.filter((a) => a.ownerType === 'driver').map((a) => a.driverId), title: 'Event earnings added', body: `${claimed.code}: your earnings were added to the event wallet.`, bookingId: claimed._id });

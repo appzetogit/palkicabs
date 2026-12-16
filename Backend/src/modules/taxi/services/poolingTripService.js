@@ -20,6 +20,7 @@ import { OwnerWalletTransaction } from '../admin/models/OwnerWalletTransaction.j
 import { UserWallet } from '../user/models/UserWallet.js';
 import { User } from '../user/models/User.js';
 import { applyDriverWalletAdjustment } from '../driver/services/walletService.js';
+import { incrementDriverTodaySummaryForCompletedRide } from '../driver/services/driverTodaySummaryService.js';
 import { ApiError } from '../../../utils/ApiError.js';
 import { round2, seatCountOf, settleShares } from './poolingFareService.js';
 import { departureTimestamp } from './poolingOfferService.js';
@@ -308,6 +309,12 @@ export const completeTrip = async ({ vehicleId, routeId, scheduleId, travelDate 
         description: `Car pooling earning (${route?.routeName || 'Pooling trip'} · ${travelDate})`,
         metadata: { source: 'car_pooling', poolingTripId: String(claimed._id), routeId: String(routeId), travelDate, riders: totals.riders },
       }).catch((error) => console.error('Pooling driver wallet credit failed', String(vehicle._id), error.message));
+      await incrementDriverTodaySummaryForCompletedRide({
+        driverId: vehicle.driverId,
+        completedAt: claimed.completedAt,
+        driverEarnings: totals.driverEarning,
+        distanceMeters: (route?.routeDistanceKm || 0) * 1000,
+      }).catch((error) => console.error('Pooling today summary update failed', String(vehicle._id), error.message));
     }
     if (vehicle.userId) {
       const hostRef = `pool-host-${claimed._id}`;
