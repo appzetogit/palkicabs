@@ -102,7 +102,7 @@ export const earnings = asyncHandler(async (req, res) => {
   const driverId = me(req);
   await syncEventWalletToDriverWallet(driverId);
   const [driver, wallet, tx, withdrawals, unifiedWithdrawals] = await Promise.all([
-    Driver.findById(driverId).select('wallet').lean(),
+    Driver.findById(driverId).select('wallet earningsBalance').lean(),
     EventWallet.findOne({ driverId }).lean(),
     EventWalletTransaction.find({ driverId }).sort({ createdAt: -1 }).limit(50).lean(),
     EventWithdrawal.find({ driverId }).sort({ createdAt: -1 }).limit(30).lean(),
