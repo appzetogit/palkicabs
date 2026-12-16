@@ -6338,8 +6338,20 @@ export const createDriverWithdrawalRequest = async (req, res) => {
     throw new ApiError(400, `amount must be at least ${minimumTransferAmount}`);
   }
 
-  if (amount > Number(wallet.balance || 0)) {
-    throw new ApiError(400, "Withdrawal amount cannot exceed current balance");
+  const pendingAgg = await WithdrawalRequest.aggregate([
+    { $match: { driver_id: driver._id, status: 'pending' } },
+    { $group: { _id: null, total: { $sum: '$amount' } } },
+  ]);
+  const pendingTotal = Number(pendingAgg[0]?.total || 0);
+  const availableToWithdraw = Math.max(0, Number(driver.earningsBalance || 0) - pendingTotal);
+
+  if (amount > availableToWithdraw) {
+    throw new ApiError(
+      400,
+      pendingTotal > 0
+        ? `Only ₹${availableToWithdraw.toFixed(0)} available (₹${pendingTotal.toFixed(0)} pending approval)`
+        : "Withdrawal amount cannot exceed withdrawable earnings balance",
+    );
   }
 
   const pendingRequest = await WithdrawalRequest.findOne({

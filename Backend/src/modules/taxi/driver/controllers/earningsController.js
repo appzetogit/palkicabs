@@ -153,7 +153,9 @@ export const getUnifiedDriverEarnings = asyncHandler(async (req, res) => {
     data: {
       periods: Object.fromEntries(PERIODS.map((name) => [name, summarize(all, starts[name])])),
       wallets: {
-        mainBalance: round2(driver ? driver.wallet?.balance : vehicle?.walletBalance),
+        mainBalance: round2(driver ? driver.earningsBalance : vehicle?.walletBalance),
+        earningsBalance: round2(driver ? driver.earningsBalance : vehicle?.walletBalance),
+        rechargeBalance: round2(driver ? driver.wallet?.balance : 0),
         eventBalance: round2(eventWallet?.balance),
       },
       items: items.slice((page - 1) * limit, page * limit),

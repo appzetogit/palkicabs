@@ -2282,7 +2282,7 @@ export const updateRideLifecycle = async ({ rideId, driverId, nextStatus, paymen
 
   if (paidOnlineByRider) {
     ride.collectedVia = 'online';
-    ride.paymentMethod = 'cash';
+    ride.paymentMethod = 'online';
   } else if (bookedOnline) {
     // An online/wallet-booked ride must keep paymentMethod = 'online' even if the
     // client sent a collection tender on completion, so settleCompletedRideWallet

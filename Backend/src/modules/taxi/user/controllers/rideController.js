@@ -5,7 +5,11 @@ import { normalizePoint } from '../../../../utils/geo.js';
 import { resolveConfiguredGatewayCredentials } from '../../services/paymentGatewayService.js';
 import { Driver } from '../../driver/models/Driver.js';
 import { WalletTransaction } from '../../driver/models/WalletTransaction.js';
-import { applyDriverWalletAdjustment, serializeDriverWallet } from '../../driver/services/walletService.js';
+import {
+  applyDriverEarningsAdjustment,
+  applyDriverWalletAdjustment,
+  serializeDriverWallet,
+} from '../../driver/services/walletService.js';
 import { RIDE_LIVE_STATUS, RIDE_STATUS } from '../../constants/index.js';
 import {
   acceptRideBidAssignment,
@@ -188,20 +192,37 @@ const finalizeRideCompletion = async ({
 
   const { fare, fareDue, totalCharge } = buildCompletionAmounts(ride, tipAmount);
   const previousPaymentMethod = String(ride.paymentMethod || 'cash').trim().toLowerCase() === 'cash' ? 'cash' : 'online';
-  const driverCreditAmount = roundMoney(
-    tipAmount + (fareDue > 0 && previousPaymentMethod === 'cash' ? fare : 0),
-  );
+  const refundCashCommission =
+    fareDue > 0 && previousPaymentMethod === 'cash' && ride.walletSettledAt
+      ? roundMoney(ride.commissionAmount || 0)
+      : 0;
+  const fareEarningCredit =
+    fareDue > 0 && previousPaymentMethod === 'cash'
+      ? roundMoney(ride.walletSettledAt && Number(ride.driverEarnings || 0) > 0 ? ride.driverEarnings : fare)
+      : 0;
+  const driverEarningsCredit = roundMoney(tipAmount + fareEarningCredit);
 
   let walletResult = null;
-  if (driverCreditAmount > 0) {
-    walletResult = await applyDriverWalletAdjustment({
+  if (refundCashCommission > 0) {
+    await applyDriverWalletAdjustment({
       driverId: ride.driverId,
       rideId: ride._id,
-      amount: driverCreditAmount,
+      amount: refundCashCommission,
       type: 'adjustment',
+      description: 'Cash ride paid online — commission returned to recharge wallet',
+      metadata: { source: paymentSource || 'ride_completion', rideId: String(ride._id) },
+      session,
+    });
+  }
+  if (driverEarningsCredit > 0) {
+    walletResult = await applyDriverEarningsAdjustment({
+      driverId: ride.driverId,
+      rideId: ride._id,
+      amount: driverEarningsCredit,
+      type: fareDue > 0 ? 'ride_earning' : 'adjustment',
       description: fareDue > 0
-        ? 'Ride completion payment credited from rider'
-        : 'Ride tip credited from rider',
+        ? 'Ride completion payment credited to withdrawable earnings'
+        : 'Ride tip credited to withdrawable earnings',
       metadata: {
         source: paymentSource || 'ride_completion',
         rideId: String(ride._id),
@@ -960,22 +981,41 @@ export const verifyRazorpayRideFare = async (req, res) => {
     }
     driverId = updated.driverId;
 
-    walletResult = await applyDriverWalletAdjustment({
-      driverId,
-      rideId: updated._id,
-      amount: paidAmount,
-      type: 'adjustment',
-      description: 'Ride fare paid online by rider',
-      metadata: {
-        source: RIDER_FARE_ONLINE_SOURCE,
-        rideId,
-        userId: String(req.auth.sub),
-        provider: 'razorpay',
-        providerOrderId: orderId,
-        providerPaymentId: paymentId,
-      },
-      session,
-    });
+    if (updated.walletSettledAt) {
+      const prevCommission = roundMoney(updated.commissionAmount || 0);
+      if (prevCommission > 0) {
+        await applyDriverWalletAdjustment({
+          driverId,
+          rideId: updated._id,
+          amount: prevCommission,
+          type: 'adjustment',
+          description: 'Cash ride paid online — commission returned to recharge wallet',
+          metadata: { source: RIDER_FARE_ONLINE_SOURCE, rideId, providerPaymentId: paymentId },
+          session,
+        });
+      }
+      const netEarning = roundMoney(
+        Number(updated.driverEarnings || 0) > 0 ? updated.driverEarnings : paidAmount,
+      );
+      if (netEarning > 0) {
+        walletResult = await applyDriverEarningsAdjustment({
+          driverId,
+          rideId: updated._id,
+          amount: netEarning,
+          type: 'ride_earning',
+          description: 'Ride fare paid online by rider',
+          metadata: {
+            source: RIDER_FARE_ONLINE_SOURCE,
+            rideId,
+            userId: String(req.auth.sub),
+            provider: 'razorpay',
+            providerOrderId: orderId,
+            providerPaymentId: paymentId,
+          },
+          session,
+        });
+      }
+    }
 
     await session.commitTransaction();
   } catch (error) {
@@ -1181,7 +1221,7 @@ export const verifyRazorpayRideTip = async (req, res) => {
         wallet: await serializeDriverWallet(driver),
         transaction: null,
       }
-    : await applyDriverWalletAdjustment({
+    : await applyDriverEarningsAdjustment({
         driverId: ride.driverId,
         rideId: ride._id,
         amount: verifiedTipAmount,

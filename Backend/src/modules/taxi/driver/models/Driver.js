@@ -322,6 +322,16 @@ const driverSchema = new mongoose.Schema(
         default: false,
       },
     },
+    // Unified withdrawable earnings across online rides, car pooling and events.
+    // Kept separate from `wallet` (self top-up & commission wallet, non-withdrawable).
+    earningsBalance: {
+      type: Number,
+      default: 0,
+    },
+    totalWithdrawnEarnings: {
+      type: Number,
+      default: 0,
+    },
     bankDetails: {
       accountHolderName: {
         type: String,

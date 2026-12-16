@@ -63,6 +63,7 @@ import { SupportTicket } from '../../support/models/SupportTicket.js';
 import TaxiTransportType from '../models/TaxiTransportType.js';
 import { comparePassword, hashPassword } from '../../driver/services/authService.js';
 import { grantDriverJoiningBonus,
+  applyDriverEarningsAdjustment,
   applyDriverWalletAdjustment,
   serializeDriverWallet,
   syncDriverWalletBlockedFlag,
@@ -5056,20 +5057,20 @@ export const approveDriverWithdrawalRequest = async (requestId, adminId = null) 
     }
 
     const requestAmount = Math.round(Number(request.amount || 0) * 100) / 100;
-    const currentBalance = Math.round(Number(driver.wallet?.balance || 0) * 100) / 100;
+    const currentEarnings = Math.round(Number(driver.earningsBalance || 0) * 100) / 100;
 
     if (!Number.isFinite(requestAmount) || requestAmount <= 0) {
       throw new ApiError(400, 'Withdrawal request amount is invalid');
     }
 
-    if (currentBalance < requestAmount) {
-      throw new ApiError(400, 'Driver wallet balance is not enough for this withdrawal');
+    if (currentEarnings < requestAmount) {
+      throw new ApiError(400, 'Driver withdrawable earnings balance is not enough for this withdrawal');
     }
 
-    const walletResult = await applyDriverWalletAdjustment({
+    const walletResult = await applyDriverEarningsAdjustment({
       driverId: driver._id,
       amount: -requestAmount,
-      type: 'adjustment',
+      type: 'withdrawal',
       description: 'Driver withdrawal approved by admin',
       metadata: {
         withdrawalRequestId: String(request._id),

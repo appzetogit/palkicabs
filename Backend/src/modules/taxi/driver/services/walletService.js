@@ -184,6 +184,8 @@ export const serializeDriverWallet = async (driver) => {
 
   return {
     balance: wallet.balance,
+    earningsBalance: Math.round(Math.max(0, Number(driver?.earningsBalance || 0)) * 100) / 100,
+    totalWithdrawnEarnings: Math.round(Math.max(0, Number(driver?.totalWithdrawnEarnings || 0)) * 100) / 100,
     cashLimit: wallet.cashLimit,
     minimumBalanceForOrders: wallet.minimumBalanceForOrders,
     availableForOrders: wallet.availableForOrders,
@@ -302,11 +304,87 @@ export const applyDriverWalletAdjustment = async ({
       {
         driverId,
         rideId,
+        bucket: 'wallet',
         type,
         amount: normalizedAmount,
         balanceBefore: before.balance,
         balanceAfter,
         cashLimit: before.cashLimit,
+        isBlockedAfter,
+        description,
+        metadata,
+      },
+    ],
+    { session },
+  );
+
+  return {
+    driver: updatedDriver,
+    wallet: await serializeDriverWallet(updatedDriver),
+    transaction,
+  };
+};
+
+/**
+ * Credits or debits the driver's single unified withdrawable earnings balance
+ * (`driver.earningsBalance`). Never touches `driver.wallet` (the non-withdrawable
+ * recharge & commission wallet).
+ */
+export const applyDriverEarningsAdjustment = async ({
+  driverId,
+  amount,
+  type = 'ride_earning',
+  rideId = null,
+  description = '',
+  metadata = {},
+  session = null,
+}) => {
+  const normalizedAmount = normalizeAmount(amount);
+
+  if (!normalizedAmount) {
+    throw new ApiError(400, 'Earnings adjustment amount cannot be zero');
+  }
+
+  const driver = await Driver.findById(driverId).session(session);
+  if (!driver) {
+    throw new ApiError(404, 'Driver not found');
+  }
+
+  const beforeBalance = Math.round(Math.max(0, Number(driver.earningsBalance || 0)) * 100) / 100;
+  const balanceAfter = Math.round((beforeBalance + normalizedAmount) * 100) / 100;
+
+  if (balanceAfter < 0) {
+    throw new ApiError(400, 'Withdrawal amount cannot exceed withdrawable earnings balance');
+  }
+
+  const beforeWallet = await getWalletSnapshot(driver);
+  const covered = await isCoveredBySubscription(driverId, { session });
+  const isBlockedAfter =
+    !beforeWallet.rules.isWalletEnabled ||
+    (beforeWallet.balance < beforeWallet.minimumBalanceForOrders && !covered);
+
+  const inc = { earningsBalance: normalizedAmount };
+  if (type === 'withdrawal' && normalizedAmount < 0) {
+    inc.totalWithdrawnEarnings = Math.abs(normalizedAmount);
+  }
+
+  const updatedDriver = await Driver.findByIdAndUpdate(
+    driverId,
+    { $inc: inc },
+    { returnDocument: 'after', session },
+  );
+
+  const [transaction] = await WalletTransaction.create(
+    [
+      {
+        driverId,
+        rideId,
+        bucket: 'earnings',
+        type,
+        amount: normalizedAmount,
+        balanceBefore: beforeBalance,
+        balanceAfter,
+        cashLimit: beforeWallet.cashLimit,
         isBlockedAfter,
         description,
         metadata,
@@ -504,10 +582,16 @@ export const settleCompletedRideWallet = async ({ rideId }) => {
     const waivedCommission = coveringSubscription ? tripCommission : 0;
     const chargeableCommission = coveringSubscription ? 0 : tripCommission;
     const commissionAmount = Math.min(Math.round((chargeableCommission + platformFee) * 100) / 100, fare);
-    const paymentMethod = normalizePaymentMethod(ride.paymentMethod);
+    const paidOnlineByRider =
+      ride.driverPaymentCollection?.source === 'rider_fare_online' &&
+      String(ride.driverPaymentCollection?.status || '').toLowerCase() === 'paid';
+    const paymentMethod = paidOnlineByRider
+      ? 'online'
+      : normalizePaymentMethod(ride.paymentMethod);
     const driverEarnings = Math.max(Math.round((fare - commissionAmount) * 100) / 100, 0);
-    const amount = paymentMethod === 'cash' ? -commissionAmount : driverEarnings;
-    const type = paymentMethod === 'cash' ? 'commission_deduction' : 'ride_earning';
+    const isCashSettlement = paymentMethod === 'cash';
+    const amount = isCashSettlement ? -commissionAmount : driverEarnings;
+    const type = isCashSettlement ? 'commission_deduction' : 'ride_earning';
 
     ride.paymentMethod = paymentMethod;
     ride.commissionAmount = commissionAmount;
@@ -536,29 +620,41 @@ export const settleCompletedRideWallet = async ({ rideId }) => {
       return null;
     }
 
-    const result = await applyDriverWalletAdjustment({
-      driverId: ride.driverId,
-      rideId: ride._id,
-      amount,
-      type,
-      description: paymentMethod === 'cash'
-        ? (platformFee > 0 ? 'Commission and platform fee deducted for cash ride' : 'Commission deducted for cash ride')
-        : 'Driver earning credited for online ride',
-      metadata: {
-        fare,
-        commissionAmount,
-        driverEarnings,
-        paymentMethod,
-        commissionSource: commissionConfig.source,
-        commissionType: normalizeCommissionType(commissionConfig.type),
-        commissionValue: Number(commissionConfig.value || 0),
-        tripCommission,
-        platformFee,
-        subscriptionId: coveringSubscription ? String(coveringSubscription._id) : null,
-        commissionWaived: waivedCommission,
-      },
-      session,
-    });
+    const settlementMeta = {
+      fare,
+      commissionAmount,
+      driverEarnings,
+      paymentMethod,
+      commissionSource: commissionConfig.source,
+      commissionType: normalizeCommissionType(commissionConfig.type),
+      commissionValue: Number(commissionConfig.value || 0),
+      tripCommission,
+      platformFee,
+      subscriptionId: coveringSubscription ? String(coveringSubscription._id) : null,
+      commissionWaived: waivedCommission,
+    };
+
+    const result = isCashSettlement
+      ? await applyDriverWalletAdjustment({
+          driverId: ride.driverId,
+          rideId: ride._id,
+          amount,
+          type,
+          description: platformFee > 0
+            ? 'Commission and platform fee deducted for cash ride'
+            : 'Commission deducted for cash ride',
+          metadata: settlementMeta,
+          session,
+        })
+      : await applyDriverEarningsAdjustment({
+          driverId: ride.driverId,
+          rideId: ride._id,
+          amount,
+          type,
+          description: 'Driver earning credited for online ride',
+          metadata: settlementMeta,
+          session,
+        });
 
     await session.commitTransaction();
     return {

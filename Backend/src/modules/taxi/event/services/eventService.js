@@ -5,7 +5,7 @@ import { Zone } from '../../driver/models/Zone.js';
 import { resolveConfiguredGatewayCredentials } from '../../services/paymentGatewayService.js';
 import { resolveRouteCached } from '../../services/routeService.js';
 import { incrementDriverTodaySummaryForCompletedRide } from '../../driver/services/driverTodaySummaryService.js';
-import { applyDriverWalletAdjustment } from '../../driver/services/walletService.js';
+import { applyDriverEarningsAdjustment } from '../../driver/services/walletService.js';
 import { sendPushNotificationToEntities } from '../../services/pushNotificationService.js';
 import { emitToDriver, getAdminRoom, getSocketServer } from '../../services/dispatchService.js';
 import { AdminBusinessSetting } from '../../admin/models/AdminBusinessSetting.js';
@@ -464,11 +464,11 @@ export const syncEventWalletToDriverWallet = async (driverId) => {
   if (amount <= 0) return 0;
 
   try {
-    const result = await applyDriverWalletAdjustment({
+    const result = await applyDriverEarningsAdjustment({
       driverId,
       amount,
       type: 'adjustment',
-      description: 'Event wallet balance merged into main wallet',
+      description: 'Event wallet balance merged into withdrawable earnings',
       metadata: { source: 'event_wallet_migration' },
     });
     await EventWalletTransaction.create({
@@ -477,7 +477,7 @@ export const syncEventWalletToDriverWallet = async (driverId) => {
       amount: -amount,
       settledAmount: amount,
       balanceAfter: 0,
-      note: 'Transferred to unified Driver Wallet',
+      note: 'Transferred to unified Withdrawable Earnings',
     });
     if (result?.wallet) {
       emitToDriver(driverId, 'driver:wallet:updated', {
@@ -500,7 +500,7 @@ export const creditEventWallet = async (driverId, amount, { bookingId = null, no
     { $inc: { totalEarned: amount }, $setOnInsert: { driverId, balance: 0 } },
     { upsert: true, returnDocument: 'after' },
   );
-  const walletResult = await applyDriverWalletAdjustment({
+  const walletResult = await applyDriverEarningsAdjustment({
     driverId,
     amount,
     type: 'ride_earning',
@@ -515,7 +515,7 @@ export const creditEventWallet = async (driverId, amount, { bookingId = null, no
     driverId,
     type: 'earning',
     amount,
-    balanceAfter: Number(walletResult?.wallet?.balance || 0),
+    balanceAfter: Number(walletResult?.wallet?.earningsBalance || 0),
     bookingId,
     note,
   });
@@ -526,7 +526,7 @@ export const creditEventWallet = async (driverId, amount, { bookingId = null, no
       notification: {
         id: `event-earning-${bookingId || Date.now()}`,
         title: 'Event earnings added',
-        body: `Rs ${round2(amount)} credited to your wallet.`,
+        body: `Rs ${round2(amount)} credited to your withdrawable earnings.`,
         sentAt: new Date().toISOString(),
       },
     });

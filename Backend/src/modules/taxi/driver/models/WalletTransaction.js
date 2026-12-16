@@ -14,9 +14,15 @@ const walletTransactionSchema = new mongoose.Schema(
       default: null,
       index: true,
     },
+    bucket: {
+      type: String,
+      enum: ['wallet', 'earnings'],
+      default: 'wallet',
+      index: true,
+    },
     type: {
       type: String,
-      enum: ['ride_earning', 'commission_deduction', 'top_up', 'adjustment', 'subscription_purchase'],
+      enum: ['ride_earning', 'commission_deduction', 'top_up', 'adjustment', 'subscription_purchase', 'withdrawal'],
       required: true,
       index: true,
     },

@@ -19,7 +19,7 @@ import { Owner } from '../admin/models/Owner.js';
 import { OwnerWalletTransaction } from '../admin/models/OwnerWalletTransaction.js';
 import { UserWallet } from '../user/models/UserWallet.js';
 import { User } from '../user/models/User.js';
-import { applyDriverWalletAdjustment } from '../driver/services/walletService.js';
+import { applyDriverEarningsAdjustment } from '../driver/services/walletService.js';
 import { incrementDriverTodaySummaryForCompletedRide } from '../driver/services/driverTodaySummaryService.js';
 import { ApiError } from '../../../utils/ApiError.js';
 import { round2, seatCountOf, settleShares } from './poolingFareService.js';
@@ -304,14 +304,14 @@ export const completeTrip = async ({ vehicleId, routeId, scheduleId, travelDate 
   if (totals.driverEarning > 0) {
     await PoolingVehicle.updateOne({ _id: vehicleId }, { $inc: { walletBalance: totals.driverEarning, totalEarnings: totals.driverEarning } });
     if (vehicle.driverId) {
-      // Through the wallet service so the driver gets a transaction row, not just a bigger balance.
-      await applyDriverWalletAdjustment({
+      // Credit withdrawable earnings (never Recharge Wallet) with a transaction row.
+      await applyDriverEarningsAdjustment({
         driverId: vehicle.driverId,
         amount: totals.driverEarning,
         type: 'ride_earning',
         description: `Car pooling earning (${route?.routeName || 'Pooling trip'} · ${travelDate})`,
         metadata: { source: 'car_pooling', poolingTripId: String(claimed._id), routeId: String(routeId), travelDate, riders: totals.riders },
-      }).catch((error) => console.error('Pooling driver wallet credit failed', String(vehicle._id), error.message));
+      }).catch((error) => console.error('Pooling driver earnings credit failed', String(vehicle._id), error.message));
       await incrementDriverTodaySummaryForCompletedRide({
         driverId: vehicle.driverId,
         completedAt: claimed.completedAt,
