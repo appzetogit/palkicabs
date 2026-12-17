@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { AnimatePresence, MotionConfig, motion, useScroll } from 'framer-motion';
 import { ArrowUp, Mail, Menu, Phone, X } from 'lucide-react';
-import { SiteContext, SocialIcon, Socials, WORDS, useSite } from './ui';
+import { SiteContext, SocialIcon, Socials, WORDS, mailHref, useSite } from './ui';
 import { API } from './forms';
 import { About, Brands, Careers, Contact, Home, Leadership, Legal, News, Palkicabs, Partnerships, Vision } from './pages';
 import './site.css';
@@ -46,7 +46,7 @@ const Header = () => {
       <div className="topbar">
         <div className="wrap">
           <a href={`tel:${content.company.phone}`}><Phone size={14} />{content.company.phone}</a>
-          <a href={`mailto:${content.company.email}`}><Mail size={14} />{content.company.email}</a>
+          <a href={mailHref(content.company.email)} target="_blank" rel="noreferrer"><Mail size={14} />{content.company.email}</a>
           <span className="spacer" />
           <Socials />
           <LangSwitch />

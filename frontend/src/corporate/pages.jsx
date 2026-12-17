@@ -5,7 +5,7 @@ import {
   Bike, Briefcase, CalendarCheck, Car, CarTaxiFront, Handshake, Lightbulb, Mail, MapPin, Newspaper,
   Package, Phone, Quote, Rocket, Scale, ShieldCheck, Star, Target, TrendingUp, Trophy, Users,
 } from 'lucide-react';
-import { Btn, Heading, Reveal, SocialIcon, Socials, useSite } from './ui';
+import { Btn, Heading, Reveal, SocialIcon, Socials, mailHref, useSite } from './ui';
 import LeadForm from './forms';
 
 const SERVICE_ICONS = { bike: Bike, auto: CarTaxiFront, cab: Car, parcel: Package, event: CalendarCheck };
@@ -231,13 +231,13 @@ const ContactBlock = () => {
           <p>{w.getInTouch}</p>
           <ul className="contact-list">
             <li><Phone size={18} /><a href={`tel:${company.phone}`}>{company.phone}</a></li>
-            <li><Mail size={18} /><a href={`mailto:${company.email}`}>{company.email}</a></li>
+            <li><Mail size={18} /><a href={mailHref(company.email)} target="_blank" rel="noreferrer">{company.email}</a></li>
             {address && <li><MapPin size={18} /><span><b>{w.office}</b><br />{company.name}<br />{address}</span></li>}
             {company.cin && <li><ShieldCheck size={18} /><span>CIN: {company.cin}</span></li>}
           </ul>
           <div className="actions">
             <Btn href={`tel:${company.phone}`}>{w.call}</Btn>
-            <Btn href={`mailto:${company.email}`} ghost>{w.mailUs}</Btn>
+            <Btn href={mailHref(company.email)} ghost>{w.mailUs}</Btn>
           </div>
           <Socials />
         </Reveal>
@@ -437,7 +437,7 @@ export const Legal = ({ page }) => {
         <div className="wrap narrow prose">
           {t(content.legal[page]).split('\n').filter(Boolean).map((p) => <p key={p}>{p}</p>)}
           {page === 'grievance' && (
-            <p><Link to="/contact">{w.contact}</Link> · <a href={`tel:${content.company.phone}`}>{content.company.phone}</a> · <a href={`mailto:${content.company.email}`}>{content.company.email}</a></p>
+            <p><Link to="/contact">{w.contact}</Link> · <a href={`tel:${content.company.phone}`}>{content.company.phone}</a> · <a href={mailHref(content.company.email)} target="_blank" rel="noreferrer">{content.company.email}</a></p>
           )}
         </div>
       </section>

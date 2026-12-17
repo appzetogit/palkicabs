@@ -42,6 +42,11 @@ export const WORDS = {
   },
 };
 
+// A laptop often has no mail app, so mailto: does nothing there; open Gmail's compose window instead.
+export const mailHref = (email, ua = navigator.userAgent) => (/Android|iPhone|iPad|iPod|Mobi/i.test(ua)
+  ? `mailto:${email}`
+  : `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}`);
+
 export const Reveal = ({ children, delay = 0, x = 0, y = 34, className }) => (
   <motion.div
     className={className}
