@@ -153,8 +153,10 @@ export function RideTypes({ vehicles, source, onBook }) {
   // Real catalog when the admin has set one up; otherwise PALKI's standard line-up.
   const list =
     source === 'api' && vehicles.length
-      ? vehicles.filter((v) => variantFor(`${v.name} ${v.type}`) !== 'bus').map((v) => ({
+      // a vehicle with its own photo is shown even if there is no drawing for it
+      ? vehicles.filter((v) => v.image || variantFor(`${v.name} ${v.type}`) !== 'bus').map((v) => ({
           name: v.name,
+          image: v.image,
           variant: variantFor(`${v.name} ${v.type}`),
           cargo: /parcel|deliver/i.test(v.name),
           desc: v.type || 'Book in seconds, track live',
@@ -179,8 +181,14 @@ export function RideTypes({ vehicles, source, onBook }) {
                 onClick={() => onBook(r.name)}
               >
                 <span className="ph-ride-stage" aria-hidden="true">
-                  <span className="ph-ride-road" />
-                  <PalkiCar variant={r.variant} cargo={r.cargo} className="ph-ride-car" />
+                  {r.image ? (
+                    <img src={r.image} alt="" loading="lazy" decoding="async" className="ph-ride-photo" />
+                  ) : (
+                    <>
+                      <span className="ph-ride-road" />
+                      <PalkiCar variant={r.variant} cargo={r.cargo} className="ph-ride-car" />
+                    </>
+                  )}
                 </span>
                 <span className="ph-ride-body">
                   <strong>{r.name}</strong>

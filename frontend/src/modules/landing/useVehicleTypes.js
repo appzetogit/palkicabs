@@ -15,7 +15,7 @@ const RUPEE = '₹';
 const resolveImage = (value, fallbackImage) => {
   const raw = String(value || '').trim();
   if (!raw) return fallbackImage;
-  if (/^https?:\/\//i.test(raw) || raw.startsWith('/')) return raw;
+  if (/^(https?:\/\/|data:image\/)/i.test(raw) || raw.startsWith('/')) return raw;
   return `/uploads/${raw}`;
 };
 

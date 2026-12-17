@@ -475,6 +475,15 @@
   background: linear-gradient(180deg, var(--ph-warm), #FFEEDF);
   overflow: hidden;
 }
+.palki-landing .ph-root .ph-ride-photo {
+  position: absolute;
+  inset: 12px;
+  width: calc(100% - 24px);
+  height: calc(100% - 24px);
+  object-fit: contain;
+  transition: transform 0.4s ease;
+}
+.palki-landing .ph-root .ph-ride:hover .ph-ride-photo { transform: scale(1.06); }
 .palki-landing .ph-root .ph-ride-road {
   position: absolute;
   left: 0;
