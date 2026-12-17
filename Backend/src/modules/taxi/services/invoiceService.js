@@ -79,7 +79,7 @@ const realPhone = (value) => {
 
 const companyDetails = (general, contact) => ({
   name: String(general.app_name || 'PALKI').trim(),
-  legalName: String(general.company_name || contact.legalName || 'Bhaarat Apna Private Limited').trim(),
+  legalName: String(general.company_name || contact.legalName || 'Ashwaghosh Private Limited').trim(),
   tagline: String(contact.tagline || 'Reliable rides, simple journeys').trim(),
   address: String(contact.address || general.address || '').trim(),
   phone: realPhone(contact.whatsappDisplay) || realPhone(general.contact_phone_1) || realPhone(general.contact_booking_number),

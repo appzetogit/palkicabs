@@ -18,7 +18,7 @@ Status: **plan only, nothing changed yet.**
 | Road motif | dark road with white dashed centre line + orange map pin | recurring visual element (dividers, loaders, hero) |
 | Type | geometric sans (e.g. *Outfit* / *Urbanist* for headings, *Inter* for body) | matches the wide, round "PALKI" wordmark |
 
-- Name: **PALKI**. Tagline: **"Your Taxi App"**. Legal line: **"Powered by Bhaarat Apna Private Limited"**.
+- Name: **PALKI**. Tagline: **"Your Taxi App"**. Legal line: **"Powered by Ashwaghosh Private Limited"**.
 - Logo files: the uploaded JPG becomes `public/palki-logo.jpg`, plus a cropped square icon for the favicon / app icon. I'll ask for a transparent PNG/SVG later if you have one. Until then I'll crop the JPG cleanly.
 
 ---
@@ -33,14 +33,14 @@ Status: **plan only, nothing changed yet.**
 ### 1b. ZI CAB's company data (must not appear on PALKI)
 | Data | Where | Replace with |
 |---|---|---|
-| Company "Zicab Group Private Limited" | supportInfo, footer copyright, index.html, legal texts, invoices | **Bhaarat Apna Private Limited** |
+| Company "Zicab Group Private Limited" | supportInfo, footer copyright, index.html, legal texts, invoices | **Ashwaghosh Private Limited** |
 | Email `zicabofficial@gmail.com`, `support@zicab.in`, `noreply@zicab.in` | landing fallback, backend defaults, mail sender | **needs your PALKI email** (blank until given) |
 | Phone `+91 8904343123` (14 places) and other real numbers | contact sections, support pages | **needs your PALKI phone / WhatsApp** |
 | Address (Grand Majestic Mall, Gandhinagar, Bengaluru) + map link | contact, footer | **needs your PALKI address** (hidden until given) |
 | Launch cities (Bengaluru, Mangaluru, Hubballi, Kempegowda Airport) | homepage, SEO, about, drivers | **needs your PALKI cities**; the section stays hidden until set |
 | Founders and featured drivers (names, photos) | about page, homepage driver cards | removed; `public/founders`, `public/drivers` emptied |
 | "200+ enterprises", ratings, ride counts | corporate/home stats | removed (not PALKI's numbers) |
-| Terms & Privacy (36 + 16 ZI CAB mentions) | `terms-content.txt`, `privacy-content.txt` | rewritten for PALKI / Bhaarat Apna Pvt Ltd (template; **have a lawyer review**) |
+| Terms & Privacy (36 + 16 ZI CAB mentions) | `terms-content.txt`, `privacy-content.txt` | rewritten for PALKI / Ashwaghosh Pvt Ltd (template; **have a lawyer review**) |
 | Sample/test data (`seedZicabAdmin.js`, `set_all_driver_wallets_500.js`, pricing scripts with zicab IDs) | `Backend/scripts` | ZI CAB-only one-off scripts deleted; the admin seed renamed to `seedAdmin.js` |
 | Ops files (`ops/`, `deploy/` zicab nginx + backup cron) | repo | replaced with palkicabs versions matching the live server |
 | `README.md`, `.env.example`, `.claude/launch.json` | repo | updated |
@@ -79,7 +79,7 @@ Stack already in the project: **React 19, Tailwind 4, framer-motion, GSAP, Lenis
 5. **Services showcase.** City rides, Outstation, Airport, Rentals, Parcel, PALKI Bus. Large cards with a **traffic scene on a horizontal loop** (cars moving across lanes at different speeds, pure CSS/SVG, no video).
 6. **Drive with PALKI.** Driver sign-up band, with a car "parked" that pulls out when the section comes into view, and a CTA to the existing driver onboarding.
 7. **App download.** A phone mockup showing a stylised live-tracking map, with the car moving along a route. Store badges.
-8. **Footer.** New layout: logo, "Powered by Bhaarat Apna Private Limited", link columns, contact (from CMS, hidden when blank), social links, and a road strip with a dashed line across the top.
+8. **Footer.** New layout: logo, "Powered by Ashwaghosh Private Limited", link columns, contact (from CMS, hidden when blank), social links, and a road strip with a dashed line across the top.
 
 ### Car images: original, animated
 - All vehicles are **hand-built SVG illustrations** in the PALKI palette (orange body, charcoal glass and tyres), not stock or copied art. Each one has separate wheel, body and light groups, so wheels rotate, the body bobs slightly and headlights flash.

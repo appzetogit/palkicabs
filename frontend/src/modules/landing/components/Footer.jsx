@@ -143,7 +143,7 @@ export default function Footer({ setActiveTab }) {
           <div>
             <p>{footer?.copyright}</p>
             <p className="pf-powered">
-              <ShieldCheck size={14} aria-hidden="true" /> Powered by Bhaarat Apna Private Limited
+              <ShieldCheck size={14} aria-hidden="true" /> Powered by Ashwaghosh Private Limited
             </p>
           </div>
           <nav className="pf-legal" aria-label="Legal">

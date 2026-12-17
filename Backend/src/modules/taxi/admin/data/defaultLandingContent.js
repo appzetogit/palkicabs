@@ -99,7 +99,7 @@ export const defaultLandingContent = {
       { label: 'Verified Drivers' },
       { label: '24x7 Live SOS' },
     ],
-    copyright: '© 2026 Bhaarat Apna Private Limited. All Rights Reserved.',
+    copyright: '© 2026 Ashwaghosh Private Limited. All Rights Reserved.',
   },
 
   seo: {
