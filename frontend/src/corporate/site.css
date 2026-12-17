@@ -100,7 +100,7 @@ p { margin-bottom: 14px; }
 .palki-card { text-align: center; border-inline: 1px solid rgba(200,134,10,.35); padding: 16px; }
 .palki-word { font: 800 clamp(1.9rem, 3.2vw, 2.7rem) 'Inter', sans-serif; letter-spacing: -.01em; }
 .palki-word em { font-style: normal; color: var(--gold); }
-.services { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 14px; margin-top: 14px; }
+.services { display: grid; grid-template-columns: repeat(auto-fit, minmax(78px, 1fr)); gap: 10px; margin-top: 14px; }
 .services.detailed { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
 .service { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; font-size: .86rem; }
 .services.detailed .service { border: 1px solid #eadfc4; border-radius: 16px; padding: 24px 16px; }
@@ -112,8 +112,8 @@ p { margin-bottom: 14px; }
 .glass { background: rgba(255,255,255,.045); border: 1px solid rgba(244,180,0,.28); border-radius: 20px; padding: 32px; backdrop-filter: blur(6px); height: 100%; }
 .second { font-size: .92rem; opacity: .75; }
 .cards { display: grid; gap: 24px; }
-.three { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
-.two-col { grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
+.three { grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); }
+.two-col { grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); }
 .card { background: #fff; color: var(--ink); border: 1px solid #eee3c8; border-radius: 18px; padding: 28px; height: 100%; display: flex; flex-direction: column; align-items: flex-start; box-shadow: 0 10px 30px rgba(20,20,40,.06); transition: box-shadow .3s, border-color .3s, translate .3s; }
 .card:hover { translate: 0 -6px; border-color: var(--gold); box-shadow: 0 22px 44px rgba(200,134,10,.18); }
 .card > svg { color: #c8860a; margin-bottom: 14px; }
