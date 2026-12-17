@@ -338,6 +338,15 @@ export const ADMIN_SIDEBAR_SECTIONS = [
           { label: 'Enquiries', path: '/admin/settings/cms/enquiries', permission: 'enquiries.view' },
         ],
       },
+      {
+        icon: Building2,
+        label: 'Ashwaghosh Website',
+        permission: 'landing_content.view',
+        subItems: [
+          { label: 'Website Content', path: '/admin/ashwaghosh/content', permission: 'landing_content.view' },
+          { label: 'Enquiries & Applications', path: '/admin/ashwaghosh/enquiries', permission: 'enquiries.view' },
+        ],
+      },
     ],
   },
 ];

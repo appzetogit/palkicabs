@@ -8,6 +8,7 @@ import { commonRouter } from '../common/routes/commonRoutes.js';
 import { careerRouter } from '../career/routes/careerRoutes.js';
 import { busModuleRouter } from '../bus/routes/index.js';
 import { eventRouter } from '../event/routes/index.js';
+import { corporateRouter } from '../corporate/routes.js';
 
 export const taxiRouter = Router();
 
@@ -20,3 +21,4 @@ taxiRouter.use(commonRouter);
 // HIDDEN (careers): taxiRouter.use(careerRouter);
 // HIDDEN (bus): taxiRouter.use(busModuleRouter);
 taxiRouter.use(eventRouter);
+taxiRouter.use(corporateRouter);

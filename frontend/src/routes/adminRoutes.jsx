@@ -24,6 +24,8 @@ import {
   AdminCareerApplications,
   AdminCMSBuilder,
   AdminLandingContent,
+  AdminCorporateContent,
+  AdminCorporateEnquiries,
   AdminWebsiteEnquiries,
   AdminCountryManagement,
   AdminCreatePackagePrice,
@@ -419,6 +421,8 @@ const adminRoutes = (
       <Route path="safety" element={<AdminSafetyCenter />} />
       <Route path="cms" element={<AdminCMSBuilder />} />
       <Route path="settings/cms/landing" element={<AdminLandingContent />} />
+      <Route path="ashwaghosh/content" element={<AdminCorporateContent />} />
+      <Route path="ashwaghosh/enquiries" element={<AdminCorporateEnquiries />} />
       <Route path="settings/cms/enquiries" element={<AdminWebsiteEnquiries />} />
       <Route path="settings/cms/header-footer" element={<AdminHeaderFooter />} />
       <Route path="support/ticket-title" element={<AdminSupportTicketTitle />} />

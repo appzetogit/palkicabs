@@ -256,6 +256,8 @@ export const AdminFareConfig = lazy(() => import('../modules/admin/pages/finance
 export const AdminSafetyCenter = lazy(() => import('../modules/admin/pages/safety/SafetyCenter'));
 export const AdminCMSBuilder = lazy(() => import('../modules/admin/pages/cms/CMSBuilder'));
 export const AdminLandingContent = lazy(() => import('../modules/admin/pages/cms/LandingContent'));
+export const AdminCorporateContent = lazy(() => import('../modules/admin/pages/cms/CorporateSite').then((m) => ({ default: m.CorporateContent })));
+export const AdminCorporateEnquiries = lazy(() => import('../modules/admin/pages/cms/CorporateSite').then((m) => ({ default: m.CorporateEnquiries })));
 export const AdminWebsiteEnquiries = lazy(() => import('../modules/admin/pages/cms/WebsiteEnquiries'));
 export const AdminHeaderFooter = lazy(() => import('../modules/admin/pages/cms/HeaderFooter'));
 export const AdminGlobalSettings = lazy(() => import('../modules/admin/pages/settings/GlobalSettings'));
