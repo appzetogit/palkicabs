@@ -105,6 +105,7 @@ const PalkiWordmark = () => <span className="palki-word">PAL<em>KI</em>CABS</spa
 
 const BrandsBlock = () => {
   const { content, t, w } = useSite();
+  const palkiLogo = content.brands.find((brand) => brand.name?.toUpperCase() === 'PALKICABS')?.image;
   return (
     <section className="section light">
       <div className="wrap brands-row">
@@ -114,6 +115,7 @@ const BrandsBlock = () => {
           <Btn to="/brands">{w.viewBrands}</Btn>
         </Reveal>
         <Reveal delay={0.1} className="palki-card">
+          {palkiLogo && <img src={palkiLogo} alt="" loading="lazy" />}
           <PalkiWordmark />
           <p>{t(content.palkicabs.tagline)}</p>
           <small>{w.trusted}</small>
@@ -286,10 +288,10 @@ export const Brands = () => {
     <>
       <Banner title={w.brands} sub={w.portfolio} />
       <section className="section cream">
-        <div className="wrap cards three">
+        <div className="wrap brand-grid">
           {content.brands.map((brand, i) => (
             <Reveal key={i} delay={(i % 3) * 0.1} className="card brand">
-              {brand.image ? <img src={brand.image} alt={brand.name} loading="lazy" /> : <PalkiOrName name={brand.name} />}
+              {brand.image ? <div className="brand-logo"><img src={brand.image} alt={brand.name} loading="lazy" /></div> : <PalkiOrName name={brand.name} />}
               <h3>{brand.name}</h3>
               <p className="role">{t(brand.tagline)}</p>
               <p>{t(brand.description)}</p>
