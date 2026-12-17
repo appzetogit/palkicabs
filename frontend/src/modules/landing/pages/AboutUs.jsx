@@ -81,10 +81,6 @@ const AboutUs = ({ openBookingModal }) => {
                 <span>Clean, Sanitized & Premium Fleet</span>
               </div>
             </div>
-
-            <button className="btn btn-teal mt-6" onClick={openBookingModal}>
-              Book Your Ride Now <ArrowRight size={18} />
-            </button>
           </div>
 
           <div className="story-image-box" data-reveal>

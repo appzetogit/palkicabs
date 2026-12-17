@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
-import BookingModal from './components/BookingModal';
 import Preloader from './components/Preloader';
 import useSmoothScroll from './hooks/useSmoothScroll';
 import { pathForTab, tabForPath } from './landingTabs';
@@ -27,8 +26,6 @@ function LandingShellBody() {
   const { waLink, seo, contact } = useLanding();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const [bookingOpen, setBookingOpen] = useState(false);
-  const [selectedVehicle, setSelectedVehicle] = useState(null);
 
   useSmoothScroll();
 
@@ -46,10 +43,7 @@ function LandingShellBody() {
   const activeTab = useMemo(() => tabForPath(pathname), [pathname]);
   const setActiveTab = useCallback((id) => navigate(pathForTab(id)), [navigate]);
 
-  const openBookingModal = useCallback((vehicle = null) => {
-    setSelectedVehicle(vehicle);
-    setBookingOpen(true);
-  }, []);
+  const openBookingModal = useCallback(() => {}, []);
 
   return (
     <div className="palki-landing">
@@ -86,12 +80,6 @@ function LandingShellBody() {
         </svg>
       </a>
       )}
-
-      <BookingModal
-        isOpen={bookingOpen}
-        onClose={() => setBookingOpen(false)}
-        selectedVehicle={selectedVehicle}
-      />
     </div>
   );
 }
