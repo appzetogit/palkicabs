@@ -102,16 +102,6 @@ const Services = ({ openBookingModal }) => {
                         ))}
                       </div>
                     )}
-
-                    <button
-                      className="btn btn-teal w-full mt-4"
-                      onClick={() => {
-                        // HIDDEN (bus): navigate('/bus') removed
-                        openBookingModal?.();
-                      }}
-                    >
-                      {servicesPage.ctaLabel} <ArrowRight size={16} />
-                    </button>
                   </div>
                 </div>
               );

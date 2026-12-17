@@ -97,25 +97,6 @@ export function Hero({ hero, onBook }) {
             {hero?.subtitle}
           </motion.p>
 
-          <motion.div className="ph-book" {...rise(0.32)}>
-            <form className="ph-book-form" onSubmit={submitRide}>
-              <label className="ph-field">
-                <span className="ph-field-dot" aria-hidden="true" />
-                <span className="ph-sr">Pickup location</span>
-                <input value={pickup} onChange={(e) => setPickup(e.target.value)} placeholder="Pickup location" />
-              </label>
-              <span className="ph-field-line" aria-hidden="true" />
-              <label className="ph-field">
-                <MapPin size={16} className="ph-field-pin" aria-hidden="true" />
-                <span className="ph-sr">Drop location</span>
-                <input value={drop} onChange={(e) => setDrop(e.target.value)} placeholder="Where to?" />
-              </label>
-              <button type="submit" className="ph-btn ph-btn-primary ph-book-go">
-                {hero?.primaryCta || 'Book a Ride'} <ArrowRight size={18} />
-              </button>
-            </form>
-          </motion.div>
-
           {badges.length > 0 && (
             <motion.ul className="ph-trust" {...rise(0.42)}>
               {badges.map((b) => {
@@ -332,22 +313,15 @@ export function Services({ items, onBook, onAll }) {
         <div className="ph-service-grid">
           {list.map((s, i) => (
             <Reveal key={s.id || s.title} delay={i * 0.06}>
-              <button
-                type="button"
-                className="ph-service"
-                onClick={() => onBook(s.title)}
-              >
+              <div className="ph-service">
                 <span className="ph-service-img">
                   <img src={s.image} alt="" loading="lazy" />
                 </span>
                 <span className="ph-service-body">
                   {s.tag && <em>{s.tag}</em>}
                   <strong>{s.title}</strong>
-                  <span>
-                    Book now <ArrowRight size={15} />
-                  </span>
                 </span>
-              </button>
+              </div>
             </Reveal>
           ))}
         </div>

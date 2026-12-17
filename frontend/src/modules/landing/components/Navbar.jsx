@@ -71,9 +71,6 @@ export default function Navbar({ activeTab, setActiveTab, openBookingModal }) {
         </nav>
 
         <div className="pn-actions">
-          <button type="button" className="pn-cta" onClick={openBookingModal}>
-            Book a Ride <ArrowRight size={16} />
-          </button>
           <button
             type="button"
             className="pn-toggle"
@@ -101,16 +98,6 @@ export default function Navbar({ activeTab, setActiveTab, openBookingModal }) {
               <ChevronRight size={18} />
             </button>
           ))}
-          <button
-            type="button"
-            className="pn-cta pn-drawer-cta"
-            onClick={() => {
-              setOpen(false);
-              openBookingModal();
-            }}
-          >
-            Book a Ride <ArrowRight size={16} />
-          </button>
         </div>
       )}
     </header>
