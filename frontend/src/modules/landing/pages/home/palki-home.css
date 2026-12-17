@@ -460,7 +460,6 @@
   background: #fff;
   text-align: left;
   overflow: hidden;
-  cursor: pointer;
   transition: transform 0.35s var(--ph-ease), box-shadow 0.35s var(--ph-ease), border-color 0.35s;
 }
 .palki-landing .ph-root .ph-ride:hover {
@@ -526,22 +525,6 @@
   font-weight: 700;
   color: var(--ph-orange-deep);
 }
-.palki-landing .ph-root .ph-ride-go {
-  position: absolute;
-  right: 16px;
-  bottom: 18px;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--ph-ink);
-  color: #fff;
-  opacity: 0;
-  transform: scale(0.6);
-  transition: opacity 0.3s, transform 0.3s var(--ph-ease), background 0.3s;
-}
-.palki-landing .ph-root .ph-ride:hover .ph-ride-go { opacity: 1; transform: scale(1); background: var(--ph-orange); }
 
 /* ── road divider ─────────────────────────────────────────────────────── */
 
@@ -1017,7 +1000,6 @@
   .palki-landing .ph-root .ph-ride-body { padding: 14px 14px 16px; }
   .palki-landing .ph-root .ph-ride-body strong { font-size: 1.05rem; }
   .palki-landing .ph-root .ph-ride-body span { font-size: 0.84rem; }
-  .palki-landing .ph-root .ph-ride-go { display: none; }
   .palki-landing .ph-root .ph-service-grid { grid-template-columns: 1fr; }
   .palki-landing .ph-root .ph-drive-main { padding: 36px 26px 150px; }
   .palki-landing .ph-root .ph-drive-car { right: 20px; width: 62%; }

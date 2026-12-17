@@ -149,7 +149,7 @@ const RIDES = [
   { name: 'Parcel', variant: 'bike', cargo: true, desc: 'Send packages across the city', meta: 'Doorstep pickup' },
 ];
 
-export function RideTypes({ vehicles, source, onBook }) {
+export function RideTypes({ vehicles, source }) {
   // Real catalog when the admin has set one up; otherwise PALKI's standard line-up.
   const list =
     source === 'api' && vehicles.length
@@ -175,11 +175,7 @@ export function RideTypes({ vehicles, source, onBook }) {
         <div className="ph-ride-grid">
           {list.map((r, i) => (
             <Reveal key={`${r.name}-${i}`} delay={Math.min(i, 6) * 0.06}>
-              <button
-                type="button"
-                className="ph-ride"
-                onClick={() => onBook(r.name)}
-              >
+              <div className="ph-ride">
                 <span className="ph-ride-stage" aria-hidden="true">
                   {r.image ? (
                     <img src={r.image} alt="" loading="lazy" decoding="async" className="ph-ride-photo" />
@@ -195,8 +191,7 @@ export function RideTypes({ vehicles, source, onBook }) {
                   <span>{r.desc}</span>
                   {r.meta && <em>{r.meta}</em>}
                 </span>
-                <span className="ph-ride-go" aria-hidden="true"><ArrowRight size={18} /></span>
-              </button>
+              </div>
             </Reveal>
           ))}
         </div>

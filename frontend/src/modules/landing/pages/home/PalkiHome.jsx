@@ -26,7 +26,7 @@ export default function PalkiHome({ openBookingModal, setActiveTab }) {
         hero={hero}
         onBook={() => book()}
       />
-      <RideTypes vehicles={vehicles} source={source} onBook={book} />
+      <RideTypes vehicles={vehicles} source={source} />
       <RoadDivider />
       <HowItWorks />
       <WhyPalki valueProps={valueProps} />
