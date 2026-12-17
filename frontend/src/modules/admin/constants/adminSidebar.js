@@ -1,5 +1,6 @@
 import {
   Briefcase,
+  Building2,
   Bus,
   Car,
   Clock,
