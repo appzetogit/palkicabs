@@ -6,6 +6,7 @@ import { AnimatePresence, MotionConfig, motion, useScroll } from 'framer-motion'
 import { ArrowUp, Mail, Menu, Phone, X } from 'lucide-react';
 import { SiteContext, SocialIcon, Socials, WORDS, mailHref, useSite } from './ui';
 import { API } from './forms';
+import { applySeo } from './seo';
 import { About, Brands, Careers, Contact, Home, Leadership, Legal, News, Palkicabs, Partnerships, Vision } from './pages';
 import './site.css';
 
@@ -114,13 +115,13 @@ const Floating = () => {
 
 const Pages = () => {
   const { pathname } = useLocation();
-  const { w, content } = useSite();
+  const { w, content, t } = useSite();
   useEffect(() => {
     window.scrollTo(0, 0);
     const key = [...NAV, ...LEGAL].find(([to]) => to === pathname)?.[1];
     document.title = key && key !== 'home' ? `${w[key]} | ${content.company.name}` : `${content.company.name} | Building Ideas. Connecting India.`;
-    document.querySelector('link[rel="canonical"]')?.setAttribute('href', `https://ashwaghosh.in${pathname}`);
-  }, [pathname, w, content]);
+    applySeo(pathname, content, t);
+  }, [pathname, w, content, t]);
 
   return (
     <AnimatePresence mode="wait">
