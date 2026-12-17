@@ -2,7 +2,10 @@
 // field in Backend/src/modules/taxi/corporate/defaultContent.js needs no change here.
 import { useCallback, useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
-import { ExternalLink, Loader2, Plus, Save, Trash2, Upload } from 'lucide-react';
+import {
+  Briefcase, Building2, ExternalLink, FileText, Handshake, Inbox, Loader2, Mail, MapPin, MessageSquare,
+  Phone, Plus, RefreshCw, Save, Search, Trash2, Upload,
+} from 'lucide-react';
 import api from '../../../../shared/api/axiosInstance';
 
 const SECTIONS = {
@@ -179,19 +182,40 @@ export function CorporateContent() {
   );
 }
 
-const TYPES = { contact: 'Contact', partnership: 'Partnership', job: 'Job Application' };
+const TYPES = {
+  contact: { title: 'Contact', icon: MessageSquare, tone: 'bg-blue-50 text-blue-700' },
+  partnership: { title: 'Partnership', icon: Handshake, tone: 'bg-purple-50 text-purple-700' },
+  job: { title: 'Job Application', icon: Briefcase, tone: 'bg-emerald-50 text-emerald-700' },
+};
+const STATUSES = {
+  new: { title: 'New', tone: 'bg-yellow-100 text-yellow-800 border-yellow-300' },
+  contacted: { title: 'Contacted', tone: 'bg-blue-50 text-blue-700 border-blue-200' },
+  closed: { title: 'Closed', tone: 'bg-gray-100 text-gray-600 border-gray-200' },
+};
+
+const Detail = ({ icon: Icon, href, children }) => {
+  const content = <><Icon size={14} className="shrink-0 text-gray-400" /><span className="truncate">{children}</span></>;
+  const className = 'inline-flex items-center gap-1.5 min-w-0 max-w-full';
+  return href ? <a href={href} className={`${className} hover:text-gray-900 hover:underline`}>{content}</a> : <span className={className}>{content}</span>;
+};
 
 export function CorporateEnquiries() {
   const [rows, setRows] = useState(null);
+  const [busy, setBusy] = useState(false);
   const [type, setType] = useState('');
+  const [status, setStatus] = useState('');
+  const [search, setSearch] = useState('');
 
   const load = useCallback(async () => {
+    setBusy(true);
     try {
       const data = body(await api.get('/admin/corporate/leads'));
       setRows(data.results || []);
     } catch (error) {
-      setRows([]);
+      setRows((previous) => previous || []);
       toast.error(error?.response?.data?.message || 'Could not load enquiries');
+    } finally {
+      setBusy(false);
     }
   }, []);
   useEffect(() => { load(); }, [load]);
@@ -205,36 +229,95 @@ export function CorporateEnquiries() {
     }
   };
 
-  const shown = (rows || []).filter((row) => !type || row.type === type);
+  const all = rows || [];
+  const needle = search.trim().toLowerCase();
+  const shown = all.filter((row) => (!type || row.type === type)
+    && (!status || row.status === status)
+    && (!needle || [row.name, row.email, row.phone, row.company, row.city, row.jobTitle, row.message].join(' ').toLowerCase().includes(needle)));
+  const tiles = [['', { title: 'All', icon: Inbox }], ...Object.entries(TYPES)];
 
   return (
-    <div className="p-4 lg:p-6 max-w-5xl">
-      <h1 className="text-xl font-bold text-gray-900 mb-4">Ashwaghosh Enquiries & Applications</h1>
-      <select value={type} onChange={(e) => setType(e.target.value)} className={`${inputClass} max-w-xs mb-4`}>
-        <option value="">All types</option>
-        {Object.entries(TYPES).map(([key, title]) => <option key={key} value={key}>{title}</option>)}
-      </select>
-      {!rows && <Loader2 className="animate-spin text-gray-500" />}
-      {rows && !shown.length && <p className="text-sm text-gray-500">Nothing received yet.</p>}
+    <div className="p-4 lg:p-6 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-gray-900">Enquiries & Applications</h1>
+          <p className="text-sm text-gray-500">Received from the forms on ashwaghosh.in</p>
+        </div>
+        <button type="button" onClick={load} disabled={busy} className="inline-flex items-center gap-2 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-lg px-3 py-2 disabled:opacity-50">
+          <RefreshCw size={14} className={busy ? 'animate-spin' : ''} /> Refresh
+        </button>
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {tiles.map(([key, { title, icon: Icon }]) => {
+          const list = key ? all.filter((row) => row.type === key) : all;
+          const fresh = list.filter((row) => row.status === 'new').length;
+          return (
+            <button key={key} type="button" onClick={() => setType(key)} aria-pressed={type === key}
+              className={`text-left bg-white rounded-xl border p-4 transition-shadow hover:shadow-md ${type === key ? 'border-yellow-500 ring-2 ring-yellow-200' : 'border-gray-200'}`}>
+              <span className="flex items-center justify-between text-gray-500"><span className="text-xs font-semibold uppercase tracking-wide">{title}</span><Icon size={16} /></span>
+              <span className="block mt-2 text-2xl font-bold text-gray-900">{rows ? list.length : '–'}</span>
+              <span className="block text-xs text-gray-400">{fresh ? `${fresh} new` : 'Nothing new'}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap gap-3">
+        <label className="relative flex-1 min-w-[220px]">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, email, phone, city…" aria-label="Search enquiries" className={`${inputClass} !pl-9`} />
+        </label>
+        <select value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status" className={`${inputClass} !w-44`}>
+          <option value="">All statuses</option>
+          {Object.entries(STATUSES).map(([key, { title }]) => <option key={key} value={key}>{title}</option>)}
+        </select>
+      </div>
+
+      {!rows && <div className="py-16 flex justify-center text-gray-500"><Loader2 className="animate-spin" /></div>}
+
+      {rows && !shown.length && (
+        <div className="bg-white border border-dashed border-gray-300 rounded-xl py-16 px-4 text-center">
+          <Inbox size={36} className="mx-auto text-gray-300" />
+          <p className="mt-3 font-semibold text-gray-900">{all.length ? 'No matching entries' : 'Nothing received yet'}</p>
+          <p className="text-sm text-gray-500 mt-1">{all.length ? 'Change the filter or the search.' : 'Contact, partnership and job forms from the website will appear here.'}</p>
+          {!all.length && <a href="https://ashwaghosh.in/contact" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 mt-4 text-sm font-semibold text-gray-900 bg-yellow-400 rounded-lg px-4 py-2">Open the website <ExternalLink size={13} /></a>}
+        </div>
+      )}
+
       <div className="space-y-3">
-        {shown.map((row) => (
-          <div key={row._id} className="bg-white border border-gray-200 rounded-xl p-4 text-sm text-gray-700">
-            <div className="flex flex-wrap justify-between gap-2">
-              <p className="font-semibold text-gray-900">{row.name} <span className="ml-2 text-xs font-medium bg-yellow-100 rounded-full px-2 py-0.5">{TYPES[row.type]}</span></p>
-              <p className="text-xs text-gray-400">{new Date(row.createdAt).toLocaleString('en-IN')}</p>
+        {shown.map((row) => {
+          const kind = TYPES[row.type] || TYPES.contact;
+          return (
+            <div key={row._id} className="bg-white border border-gray-200 rounded-xl p-4 text-sm text-gray-700">
+              <div className="flex items-start gap-3">
+                <span className={`h-10 w-10 shrink-0 rounded-full flex items-center justify-center ${kind.tone}`}><kind.icon size={18} /></span>
+                <div className="flex-1 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    <p className="font-semibold text-gray-900 break-words">{row.name}<span className={`ml-2 text-xs font-medium rounded-full px-2 py-0.5 ${kind.tone}`}>{kind.title}</span></p>
+                    <p className="text-xs text-gray-400">{new Date(row.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1.5 text-gray-600">
+                    <Detail icon={Mail} href={`mailto:${row.email}`}>{row.email}</Detail>
+                    {row.phone && <Detail icon={Phone} href={`tel:${row.phone}`}>{row.phone}</Detail>}
+                    {row.company && <Detail icon={Building2}>{row.company}</Detail>}
+                    {row.city && <Detail icon={MapPin}>{row.city}</Detail>}
+                    {row.partnershipType && <Detail icon={Handshake}>{row.partnershipType}</Detail>}
+                    {row.jobTitle && <Detail icon={Briefcase}>{row.jobTitle}{row.experience && ` · ${row.experience} yrs`}</Detail>}
+                  </div>
+                  {row.message && <p className="mt-3 whitespace-pre-line break-words rounded-lg bg-gray-50 px-3 py-2">{row.message}</p>}
+                  <div className="flex flex-wrap items-center gap-3 mt-3">
+                    <select value={row.status} aria-label="Status" onChange={(e) => run(() => api.patch(`/admin/corporate/leads/${row._id}`, { status: e.target.value }))} className={`text-xs font-semibold rounded-full border px-3 py-1.5 cursor-pointer ${STATUSES[row.status]?.tone || ''}`}>
+                      {Object.entries(STATUSES).map(([key, { title }]) => <option key={key} value={key}>{title}</option>)}
+                    </select>
+                    {row.resumeUrl && <a href={row.resumeUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600"><FileText size={14} /> Open resume</a>}
+                    <button type="button" onClick={() => window.confirm('Delete this entry?') && run(() => api.delete(`/admin/corporate/leads/${row._id}`))} className="ml-auto inline-flex items-center gap-1 text-xs text-red-600"><Trash2 size={14} /> Delete</button>
+                  </div>
+                </div>
+              </div>
             </div>
-            <p className="mt-1"><a href={`mailto:${row.email}`}>{row.email}</a>{row.phone && <> · <a href={`tel:${row.phone}`}>{row.phone}</a></>}</p>
-            <p>{[row.company, row.city, row.partnershipType, row.jobTitle, row.experience && `${row.experience} yrs`].filter(Boolean).join(' · ')}</p>
-            {row.message && <p className="mt-2 whitespace-pre-line">{row.message}</p>}
-            <div className="flex flex-wrap items-center gap-3 mt-3">
-              {row.resumeUrl && <a href={row.resumeUrl} target="_blank" rel="noreferrer" className="font-medium text-blue-600">Open resume</a>}
-              <select value={row.status} onChange={(e) => run(() => api.patch(`/admin/corporate/leads/${row._id}`, { status: e.target.value }))} className={`${inputClass} w-auto`}>
-                <option value="new">New</option><option value="contacted">Contacted</option><option value="closed">Closed</option>
-              </select>
-              <button type="button" onClick={() => window.confirm('Delete this entry?') && run(() => api.delete(`/admin/corporate/leads/${row._id}`))} className="text-red-600 text-xs">Delete</button>
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
