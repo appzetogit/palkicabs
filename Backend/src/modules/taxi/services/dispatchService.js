@@ -259,11 +259,13 @@ const matchDispatchDrivers = async ({
   ride,
   radius,
   dispatchVehicleTypeIds,
+  excludeDriverIds = [],
 }) => {
   const sharedOptions = {
     maxDistance: radius,
     vehicleTypeId: ride.vehicleTypeId,
     vehicleTypeIds: dispatchVehicleTypeIds,
+    excludeDriverIds,
   };
 
   let result = await matchDrivers(ride.pickupLocation.coordinates, {
@@ -700,6 +702,7 @@ const getDispatchState = (rideId) => {
 
   return {
     radiusIndex: Number.isInteger(state.radiusIndex) ? state.radiusIndex : 0,
+    searchStartedAtMs: Number.isFinite(state.searchStartedAtMs) ? state.searchStartedAtMs : null,
     timer: state.timer || null,
     driverIds: Array.isArray(state.driverIds) ? state.driverIds : [],
     notifiedDriverIds: Array.isArray(state.notifiedDriverIds) ? state.notifiedDriverIds : [],
@@ -906,17 +909,70 @@ export const sendRideOfferClosedPush = (driverIds = [], rideId) => {
   });
 };
 
-export const markDriverRejectedFromDispatch = async (rideId, driverId) => {
-  if (!rideId || !driverId) {
-    return;
+export const handleDriverRideReject = async (rideId, driverId) => {
+  if (!rideId || !driverId || !mongoose.Types.ObjectId.isValid(String(rideId))) {
+    return { rejected: false, jumped: false, reason: 'invalid_input' };
   }
 
-  const state = getDispatchState(rideId);
-  const rejectedDriverIds = [...new Set([...state.rejectedDriverIds, String(driverId)])];
+  const rideKey = String(rideId);
+  const driverKey = String(driverId);
 
-  saveDispatchState(rideId, { rejectedDriverIds });
-  await persistDispatchTrackingProgress({ rideId, rejectedDriverIds: [String(driverId)] });
+  // Atomically mark this driver as rejected so concurrent Socket + REST reject
+  // calls for the same driver never double-jump dispatch to two drivers.
+  const updatedRide = await Ride.findOneAndUpdate(
+    {
+      _id: rideId,
+      status: RIDE_STATUS.SEARCHING,
+      'dispatchTracking.rejectedDriverIds': { $ne: driverKey },
+    },
+    {
+      $addToSet: { 'dispatchTracking.rejectedDriverIds': driverKey },
+    },
+    { new: true },
+  )
+    .select('_id status liveStatus bookingMode pricingNegotiationMode dispatchTracking')
+    .lean();
+
+  if (!updatedRide) {
+    return { rejected: false, jumped: false, reason: 'already_rejected_or_inactive' };
+  }
+
+  const currentState = hydrateDispatchStateFromRide(updatedRide);
+  const currentWaveDrivers = [...currentState.driverIds];
+  const persistedNotified = getPersistedDispatchTracking(updatedRide).notifiedDriverIds;
+  const rejectedDriverIds = [...new Set([...currentState.rejectedDriverIds, driverKey])];
+  const remainingWaveDrivers = currentWaveDrivers.filter((id) => id !== driverKey);
+
+  saveDispatchState(rideKey, {
+    driverIds: remainingWaveDrivers,
+    rejectedDriverIds,
+  });
+
+  // Always dismiss the rejecting driver's socket/native offer window cleanly.
+  closeDriverRequestWindow(rideKey, [driverKey]);
+
+  const dispatchConfig = await resolveTransportDispatchConfig({
+    bidding: updatedRide.pricingNegotiationMode === 'driver_bid',
+  });
+
+  const isCurrentWaveDriver =
+    currentWaveDrivers.includes(driverKey) ||
+    (currentWaveDrivers.length === 0 && persistedNotified[persistedNotified.length - 1] === driverKey);
+
+  if (dispatchConfig.dispatchType === 'one_by_one' && isCurrentWaveDriver) {
+    clearDispatchTimer(rideKey);
+    saveDispatchState(rideKey, { timer: null });
+    const nextAttemptIndex = Number.isInteger(currentState.radiusIndex)
+      ? currentState.radiusIndex + 1
+      : 1;
+    await dispatchAttempt(rideKey, nextAttemptIndex);
+    return { rejected: true, jumped: true };
+  }
+
+  return { rejected: true, jumped: false };
 };
+
+export const markDriverRejectedFromDispatch = handleDriverRideReject;
 
 const closeRideAsUnmatched = async (rideId) => {
   const dispatchState = getDispatchState(rideId);
@@ -1440,19 +1496,33 @@ const dispatchAttempt = async (rideId, attemptIndex = 0) => {
     const dispatchConfig = await resolveTransportDispatchConfig({
       bidding: ride.pricingNegotiationMode === 'driver_bid',
     });
+    const searchStartedAtMs =
+      dispatchState.searchStartedAtMs ||
+      (ride.scheduledAt
+        ? Math.max(
+            new Date(ride.createdAt || Date.now()).getTime(),
+            new Date(ride.scheduledAt).getTime() - SCHEDULED_DISPATCH_LEAD_MS,
+          )
+        : new Date(ride.createdAt || Date.now()).getTime()) ||
+      Date.now();
+    const effectiveRadiusIndex = Math.min(attemptIndex, Math.max(0, dispatchConfig.maxAttempts - 1));
     const radius = getAttemptRadiusMeters(
       dispatchConfig.baseDistanceMeters || dispatchConfig.maxDistanceMeters,
-      attemptIndex,
+      effectiveRadiusIndex,
     );
     const dispatchVehicleTypeIds = getDispatchVehicleTypeIds(ride);
     if (dispatchConfig.dispatchType === 'one_by_one' && attemptIndex > 0 && dispatchState.driverIds.length) {
       closeDriverRequestWindow(rideId, dispatchState.driverIds);
     }
 
+    const excludedDriverIds = [
+      ...new Set([...dispatchState.rejectedDriverIds, ...dispatchState.notifiedDriverIds]),
+    ];
     const { zone, drivers, searchRadiusMeters } = await matchDispatchDrivers({
       ride,
       radius,
       dispatchVehicleTypeIds,
+      excludeDriverIds: excludedDriverIds,
     });
     const effectiveRadius = Number.isFinite(searchRadiusMeters) && searchRadiusMeters > 0
       ? searchRadiusMeters
@@ -1474,6 +1544,7 @@ const dispatchAttempt = async (rideId, attemptIndex = 0) => {
 
     saveDispatchState(rideId, {
       radiusIndex: attemptIndex,
+      searchStartedAtMs,
       driverIds: targetDrivers.map((driver) => String(driver._id)),
       notifiedDriverIds: nextNotifiedDriverIds,
       timer: null,
@@ -1504,20 +1575,27 @@ const dispatchAttempt = async (rideId, attemptIndex = 0) => {
       totalNotifiedDrivers: nextNotifiedDriverIds.length,
     });
 
-    if (attemptIndex >= dispatchConfig.maxAttempts - 1) {
-      // Final attempt waits one more cycle before the ride is closed as unmatched.
+    // Gate search expiry on elapsed search time so rapid driver rejections move
+    // straight to the next driver without cutting the 5-minute search short.
+    const searchDeadlineMs = searchStartedAtMs + (dispatchConfig.maxSearchSeconds * 1000);
+    const remainingSearchMs = searchDeadlineMs - Date.now();
+    const isFinalWindow = remainingSearchMs <= dispatchConfig.retryDelayMs;
+
+    if (isFinalWindow) {
+      const finalDelayMs = Math.max(1000, remainingSearchMs);
       const timer = setTimeout(() => {
         closeRideAsUnmatched(rideId)
           .catch((error) => console.error('Failed to mark ride unmatched', error))
           .finally(() => stopDispatchFlow(rideId));
-      }, dispatchConfig.retryDelayMs);
+      }, finalDelayMs);
 
-        saveDispatchState(rideId, {
-          radiusIndex: attemptIndex,
-          driverIds: targetDrivers.map((driver) => String(driver._id)),
-          notifiedDriverIds: nextNotifiedDriverIds,
-          timer,
-        });
+      saveDispatchState(rideId, {
+        radiusIndex: attemptIndex,
+        searchStartedAtMs,
+        driverIds: targetDrivers.map((driver) => String(driver._id)),
+        notifiedDriverIds: nextNotifiedDriverIds,
+        timer,
+      });
 
       return;
     }

@@ -1,9 +1,20 @@
+import mongoose from 'mongoose';
+import { ApiError } from '../../../../utils/ApiError.js';
 import { asyncHandler } from '../../../../utils/asyncHandler.js';
 import { Ride } from '../../user/models/Ride.js';
 import { Vehicle } from '../../admin/models/Vehicle.js';
 import { RIDE_STATUS } from '../../constants/index.js';
+import {
+  getSocketServer,
+  handleDriverRideReject,
+  notifyRideAccepted,
+} from '../../services/dispatchService.js';
 import { resolveTransportDispatchConfig } from '../../services/transportSettingsService.js';
-import { serializeTollCharges } from '../../services/rideService.js';
+import {
+  acceptRideAssignment,
+  getRideRoom,
+  serializeTollCharges,
+} from '../../services/rideService.js';
 
 /**
  * Offers this driver was dispatched but has not answered yet.
@@ -129,4 +140,43 @@ export const getPendingRideOffers = asyncHandler(async (req, res) => {
 
   // Keyed `offers` to match what the driver app reads.
   ok(res, { offers });
+});
+
+export const acceptRideOffer = asyncHandler(async (req, res) => {
+  const rideId = String(req.params.id || '').trim();
+  if (!mongoose.Types.ObjectId.isValid(rideId)) {
+    throw new ApiError(400, 'Invalid ride id');
+  }
+
+  const ride = await acceptRideAssignment({ rideId, driverId: req.auth.sub });
+  await notifyRideAccepted(ride);
+
+  ok(res, {
+    accepted: true,
+    rideId: String(ride._id),
+    room: getRideRoom(ride._id),
+    status: ride.status,
+    liveStatus: ride.liveStatus,
+    acceptedAt: ride.acceptedAt,
+  });
+});
+
+export const rejectRideOffer = asyncHandler(async (req, res) => {
+  const rideId = String(req.params.id || '').trim();
+  if (!mongoose.Types.ObjectId.isValid(rideId)) {
+    throw new ApiError(400, 'Invalid ride id');
+  }
+
+  const outcome = await handleDriverRideReject(rideId, req.auth.sub);
+  if (outcome.rejected) {
+    getSocketServer()?.to(getRideRoom(rideId)).emit('driverRejectedRide', {
+      rideId,
+      driverId: req.auth.sub,
+    });
+  }
+
+  ok(res, {
+    rideId,
+    ...outcome,
+  });
 });

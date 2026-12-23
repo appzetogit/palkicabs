@@ -6,7 +6,11 @@ import {
 } from "../controllers/driverSubscriptionController.js";
 import { asyncHandler } from "../../../../utils/asyncHandler.js";
 import { authenticate } from "../../middlewares/authMiddleware.js";
-import { getPendingRideOffers } from "../controllers/rideOfferController.js";
+import {
+  acceptRideOffer,
+  getPendingRideOffers,
+  rejectRideOffer,
+} from "../controllers/rideOfferController.js";
 import { getUnifiedDriverEarnings } from "../controllers/earningsController.js";
 import { getUnifiedDriverHistory } from "../controllers/historyController.js";
 import {
@@ -203,6 +207,16 @@ driverRouter.get(
   "/ride-offers",
   authenticate(["driver"]),
   asyncHandler(getPendingRideOffers),
+);
+driverRouter.post(
+  "/ride-offers/:id/accept",
+  authenticate(["driver"]),
+  asyncHandler(acceptRideOffer),
+);
+driverRouter.post(
+  "/ride-offers/:id/reject",
+  authenticate(["driver"]),
+  asyncHandler(rejectRideOffer),
 );
 driverRouter.get(
   "/me",

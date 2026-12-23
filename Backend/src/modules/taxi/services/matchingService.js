@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { ApiError } from '../../../utils/ApiError.js';
 import { normalizePoint } from '../../../utils/geo.js';
 import { DISPATCH_TOP_DRIVERS } from '../constants/index.js';
@@ -51,6 +52,22 @@ const buildSubscriptionDriverFilter = async () => {
   ).lean();
 
   return { _id: { $in: subscribed.map((row) => row.driverId) } };
+};
+
+const normalizeExcludedDriverObjectIds = (excludeDriverIds = []) => {
+  const seen = new Set();
+  const objectIds = [];
+
+  for (const rawId of Array.isArray(excludeDriverIds) ? excludeDriverIds : []) {
+    const id = String(rawId || '').trim();
+    if (!id || seen.has(id) || !mongoose.Types.ObjectId.isValid(id)) {
+      continue;
+    }
+    seen.add(id);
+    objectIds.push(new mongoose.Types.ObjectId(id));
+  }
+
+  return objectIds;
 };
 
 const buildDriverMatchFilters = ({ zoneId, serviceLocationId, vehicleTypeId, vehicleTypeIds, vehicleTypeKeys }) => {
@@ -362,8 +379,15 @@ const findDriversForZone = async ({
   limit,
   normalizedVehicleTypeIds,
   vehicleTypeKeys,
+  excludeDriverIds = [],
   strictZoneOnly = false,
 }) => {
+  const excludedObjectIds = normalizeExcludedDriverObjectIds(excludeDriverIds);
+  const subscriptionFilter = await buildSubscriptionDriverFilter();
+  const idConstraint = {
+    ...(subscriptionFilter._id || {}),
+    ...(excludedObjectIds.length ? { $nin: excludedObjectIds } : {}),
+  };
   const commonFilters = {
     ...buildDriverMatchFilters({
       zoneId,
@@ -371,11 +395,9 @@ const findDriversForZone = async ({
       vehicleTypeIds: normalizedVehicleTypeIds,
       vehicleTypeKeys,
     }),
-    // When a daily pass is required - either as the only model, or because an
-    // expired pass is set to stop rides - drivers without one are not offered
-    // work. Off entirely unless an admin has switched it on, and the id list
-    // is small: it is one day's paying drivers.
-    ...(await buildSubscriptionDriverFilter()),
+    // Exclude rejected/already-notified drivers in MongoDB before `.limit(limit)`
+    // so additional drivers beyond the nearest 5 are reachable on subsequent waves.
+    ...(Object.keys(idConstraint).length ? { _id: idConstraint } : {}),
   };
   const selectedFields =
     'name phone socketId vehicleTypeId vehicleTypeIds vehicleType vehicleIconType vehicleNumber vehicleColor vehicleMake vehicleModel rating location zoneId service_location_id isOnline isOnRide routeBooking';
@@ -415,6 +437,7 @@ export const matchDrivers = async (pickupCoords, options = {}) => {
     vehicleTypeId,
     vehicleTypeIds,
     serviceLocationId = null,
+    excludeDriverIds = [],
     allowCrossZoneFallback = true,
     strictZoneOnly = false,
   } = options;
@@ -426,9 +449,9 @@ export const matchDrivers = async (pickupCoords, options = {}) => {
 
   const zone = await findZoneByPickup(coordinates, { serviceLocationId });
   const zoneBoundaryCapMeters = zone ? getZoneBoundaryCapMeters(zone, coordinates) : null;
-  const effectiveMaxDistance = Number.isFinite(zoneBoundaryCapMeters) && zoneBoundaryCapMeters >= 0
-    ? Math.min(Math.max(1, Math.round(maxDistance)), Math.max(1, zoneBoundaryCapMeters))
-    : Math.max(1, Math.round(maxDistance));
+  // Polygon containment is enforced by `isDriverWithinMatchedZone`, so avoid
+  // shrinking `effectiveMaxDistance` down to the nearest border distance.
+  const effectiveMaxDistance = Math.max(1, Math.round(maxDistance));
 
   let drivers = await findDriversForZone({
     zoneId: zone?._id || null,
@@ -438,6 +461,7 @@ export const matchDrivers = async (pickupCoords, options = {}) => {
     limit,
     normalizedVehicleTypeIds,
     vehicleTypeKeys,
+    excludeDriverIds,
     strictZoneOnly,
   });
   drivers = filterDriversForMatchedZone({
@@ -461,6 +485,7 @@ export const matchDrivers = async (pickupCoords, options = {}) => {
       limit,
       normalizedVehicleTypeIds,
       vehicleTypeKeys,
+      excludeDriverIds,
       strictZoneOnly,
     });
     drivers = filterDriversForMatchedZone({

@@ -20,8 +20,8 @@ import {
 } from '../chat/services/supportChatService.js';
 import {
   addSocketSubscriptions,
+  handleDriverRideReject,
   joinRideRoom,
-  markDriverRejectedFromDispatch,
   notifyLateAvailableDriver,
   notifyRideAccepted,
   notifyRideBidUpdated,
@@ -532,7 +532,7 @@ export const configureTaxiSocketServer = async (httpServer) => {
         return;
       }
 
-      markDriverRejectedFromDispatch(rideId, identity.sub).catch((error) => {
+      handleDriverRideReject(rideId, identity.sub).catch((error) => {
         console.error('Failed to mark driver rejection from dispatch', error);
       });
       socket.to(getRideRoom(rideId)).emit('driverRejectedRide', {
