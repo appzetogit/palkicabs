@@ -224,6 +224,7 @@ export const sendOtpSms = async ({ phone, otp, purpose = 'otp' }) => {
   let finalResponse = null;
   let finalResponseText = '';
   let delivered = false;
+  const startedAt = Date.now();
 
   for (const authMode of authModes) {
     const payload = buildSmsPayload({
@@ -325,6 +326,9 @@ export const sendOtpSms = async ({ phone, otp, purpose = 'otp' }) => {
       `SMS India Hub rejected ${purpose} request: ${finalResponseText || finalResponse?.statusText || 'no response from provider'}`,
     );
   }
+
+  // The job id is how a slow OTP is traced in the SMSIndiaHub delivery report.
+  console.log(`[sms] ${purpose} accepted phone=******${String(phone).slice(-4)} job=${parsedFinalResponse?.JobId || '-'} ms=${Date.now() - startedAt}`);
 
   return {
     mode: 'live',
