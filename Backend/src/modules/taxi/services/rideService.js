@@ -1183,7 +1183,8 @@ export const createRideRecord = async ({
     ? await Vehicle.findById(primaryVehicleTypeId).select('name icon_types category vehicle_type icon map_icon image dispatch_type admin_commission_type_from_driver admin_commission_from_driver admin_commission_type_for_owner admin_commission_for_owner').lean()
     : null;
   const resolvedVehicleIconUrl = String(
-    vehicleIconUrl || primaryVehicle?.image || primaryVehicle?.map_icon || primaryVehicle?.icon || '',
+    // Never copy a base64 photo into the ride: it was ~45KB on every ride response.
+    (String(vehicleIconUrl || '').startsWith('data:') ? '' : vehicleIconUrl) || primaryVehicle?.image || primaryVehicle?.map_icon || primaryVehicle?.icon || '',
   ).trim();
   // Neither app sends this, so taking it only from the request left it empty on
   // every ride and both maps fell through to the default car marker. The

@@ -28,7 +28,7 @@ import { clearCurrentRide, getCurrentRide, saveCurrentRide } from '../../service
 // Assets (Using the same icons as RideTracking)
 import carIcon from '../../../../assets/icons/car.png';
 import bikeIcon from '../../../../assets/icons/bike.png';
-import autoIcon from '../../../../assets/icons/auto.png';
+import autoIcon from '../../../../assets/icons/auto.webp';
 import deliveryIcon from '../../../../assets/icons/Delivery.png';
 
 const MAP_CONTAINER_STYLE = { width: '100%', height: '100%' };

@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { randomBytes } from 'node:crypto';
 import { ApiError } from '../../../../utils/ApiError.js';
-import { uploadDataUrl } from '../../../../utils/fileUpload.js';
+import { toUploadUrl, uploadDataUrl } from '../../../../utils/fileUpload.js';
 import { env } from '../../../../config/env.js';
 import { invalidateCachedValue } from '../../../../utils/cache.js';
 import { createDefaultAdminState } from '../data/defaultAdminState.js';
@@ -7922,7 +7922,19 @@ const normalizeAppModuleIds = (value) => {
   )];
 };
 
-export const createVehicleType = async (payload) => {
+const storeVehiclePhotos = async (payload) => {
+  const stored = { ...payload };
+  const urls = new Map();
+  for (const key of ['image', 'icon', 'map_icon', 'mapIcon']) {
+    const value = stored[key];
+    if (!value) continue;
+    if (!urls.has(value)) urls.set(value, await toUploadUrl(value, 'vehicle'));
+    stored[key] = urls.get(value);
+  }
+  return stored;
+};
+
+export const createVehicleType = async (input) => {
   if (!payload.name?.trim()) {
     throw new ApiError(400, 'Vehicle name is required');
   }
@@ -7931,6 +7943,7 @@ export const createVehicleType = async (payload) => {
     throw new ApiError(400, 'Transport type is required');
   }
 
+  const payload = await storeVehiclePhotos(input);
   const mapIcon = payload.map_icon ?? payload.mapIcon ?? payload.icon ?? payload.image ?? '';
   const transportType = normalizeVehicleTransportType(payload.transport_type);
 
@@ -7978,7 +7991,8 @@ export const createVehicleType = async (payload) => {
   return vehicle.toObject();
 };
 
-export const updateVehicleType = async (id, payload) => {
+export const updateVehicleType = async (id, input) => {
+  const payload = await storeVehiclePhotos(input);
   const vehicle = await Vehicle.findById(id);
   if (!vehicle) {
     throw new ApiError(404, 'Vehicle type not found');

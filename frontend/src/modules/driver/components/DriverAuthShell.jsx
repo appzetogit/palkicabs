@@ -1,6 +1,6 @@
 import React from 'react';
 import { useSettings } from '../../../shared/context/SettingsContext';
-import heroImage from '../../../assets/images/yellow_taxi_login_bg.png';
+import heroImage from '../../../assets/images/yellow_taxi_login_bg.webp';
 import BusPortalHero from './BusPortalHero';
 
 const DRIVER_PORTALS = ['Taxi and parcel drivers', 'Bus drivers and conductors', 'Fleet and bus owners', 'Pooling drivers', 'Service centers'];

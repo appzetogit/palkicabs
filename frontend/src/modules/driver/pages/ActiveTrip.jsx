@@ -25,7 +25,7 @@ import { HAS_VALID_GOOGLE_MAPS_KEY, useBaseGoogleMapsLoader } from '../../admin/
 import { socketService } from '../../../shared/api/socket';
 import api from '../../../shared/api/axiosInstance';
 import { computeDrivingRoute } from '../../../shared/utils/googleRoutes';
-import autoIcon from '../../../assets/icons/auto.png';
+import autoIcon from '../../../assets/icons/auto.webp';
 import bikeIcon from '../../../assets/icons/bike.png';
 import carIcon from '../../../assets/icons/car.png';
 import { getLocalDriverToken } from '../services/registrationService';

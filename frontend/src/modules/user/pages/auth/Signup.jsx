@@ -6,7 +6,7 @@ import { clearLocalUserSession, userAuthService } from '../../services/authServi
 import { useSettings } from '../../../../shared/context/SettingsContext';
 import { useUserTheme } from '../../../../shared/context/UserThemeContext';
 import { uploadService } from '../../../../shared/services/uploadService';
-import yellowTaxiLoginBg from '../../../../assets/images/yellow_taxi_login_bg.png';
+import yellowTaxiLoginBg from '../../../../assets/images/yellow_taxi_login_bg.webp';
 import { toast } from 'react-hot-toast';
 
 const PENDING_SIGNUP_PHONE_KEY = 'pendingUserSignupPhone';

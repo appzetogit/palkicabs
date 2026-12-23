@@ -9,20 +9,20 @@ import { computeDrivingRoute, sumComputedRouteLegs } from '../../../../shared/ut
 import { userService } from '../../services/userService';
 import { useSettings } from '../../../../shared/context/SettingsContext';
 import BikeIcon from '../../../../assets/icons/bike.png';
-import AutoIcon from '../../../../assets/icons/auto.png';
+import AutoIcon from '../../../../assets/icons/auto.webp';
 import CarIcon from '../../../../assets/icons/car.png';
-import PremiumIcon from '../../../../assets/icons/Premium.png';
-import LuxuryIcon from '../../../../assets/icons/Luxury.png';
-import SuvIcon from '../../../../assets/icons/SUV.png';
+import PremiumIcon from '../../../../assets/icons/Premium.webp';
+import LuxuryIcon from '../../../../assets/icons/Luxury.webp';
+import SuvIcon from '../../../../assets/icons/SUV.webp';
 import TruckIcon from '../../../../assets/icons/truck.png';
 import LcvIcon from '../../../../assets/icons/LCV.png';
 import McvIcon from '../../../../assets/icons/mcv.png';
 import HcvIcon from '../../../../assets/icons/hcv.png';
 import EhcvIcon from '../../../../assets/icons/ehcv.png';
 import ScootyIcon from '../../../../assets/icons/scooty.png';
-import HatchbackIcon from '../../../../assets/icons/Hatchback.png';
-import BusIcon from '../../../../assets/icons/bus.png';
-import MiniBusIcon from '../../../../assets/icons/mini_bus.png';
+import HatchbackIcon from '../../../../assets/icons/Hatchback.webp';
+import BusIcon from '../../../../assets/icons/bus.webp';
+import MiniBusIcon from '../../../../assets/icons/mini_bus.webp';
 
 const MAP_CONTAINER_STYLE = { width: '100%', height: '100%' };
 const SELECT_VEHICLE_MAP_OPTIONS = {

@@ -6,7 +6,7 @@ import { useUserTheme } from '../../../shared/context/UserThemeContext';
 
 import bannerTaxi from '../../../assets/user-app/banner-taxi.jpg';
 import taxiImg from '../../../assets/user-app/taxi.png';
-import bikeImg from '../../../assets/user-app/bike.png';
+import bikeImg from '../../../assets/user-app/bike.webp';
 
 const rotatingCards = [
   {

@@ -20,7 +20,7 @@ import { userService } from '../../services/userService';
 import toast from 'react-hot-toast';
 
 // Asset Imports
-import taxiImg from '../../../../assets/3d images/AutoCab/taxi.png';
+import taxiImg from '../../../../assets/3d images/AutoCab/taxi.webp';
 import PoolingFareCard from './PoolingFareCard';
 
 const SEAT_LEGEND = [

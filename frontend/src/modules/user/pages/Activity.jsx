@@ -20,9 +20,9 @@ import { userService } from '../services/userService';
 import { normalizeBusBooking, normalizePoolingBooking, normalizeRentalBooking, normalizeRide, PAGE_SIZE, TABS } from '../components/activity/activityHelpers';
 
 import taxiFallback from '../../../assets/user-app/taxi.png';
-import bikeFallback from '../../../assets/user-app/bike.png';
+import bikeFallback from '../../../assets/user-app/bike.webp';
 import parcelFallback from '../../../assets/user-app/parcel.png';
-import busFallback from '../../../assets/user-app/bus.png';
+import busFallback from '../../../assets/user-app/bus.webp';
 
 import {
   CURRENT_RIDE_UPDATED_EVENT,

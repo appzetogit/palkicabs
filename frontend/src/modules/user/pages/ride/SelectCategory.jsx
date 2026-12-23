@@ -5,9 +5,9 @@ import { ArrowLeft, ChevronRight, LoaderCircle, Users, CheckCircle2, AlertCircle
 import api from '../../../../shared/api/axiosInstance';
 
 // Local vehicle icon imports
-import carIcon from '../../../../assets/icons/premium_car.png';
-import bikeIcon from '../../../../assets/icons/premium_bike.png';
-import autoIcon from '../../../../assets/icons/premium_auto.png';
+import carIcon from '../../../../assets/icons/premium_car.webp';
+import bikeIcon from '../../../../assets/icons/premium_bike.webp';
+import autoIcon from '../../../../assets/icons/premium_auto.webp';
 
 const CATEGORY_DETAILS = {
   car: {

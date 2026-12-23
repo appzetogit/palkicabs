@@ -22,23 +22,23 @@ import { useTaxiTransportTypes } from '../../../../shared/hooks/useTaxiTransport
 
 import CarIcon from '../../../../assets/icons/car.png';
 import BikeIcon from '../../../../assets/icons/bike.png';
-import AutoIcon from '../../../../assets/icons/auto.png';
+import AutoIcon from '../../../../assets/icons/auto.webp';
 import TruckIcon from '../../../../assets/icons/truck.png';
 import EhcvIcon from '../../../../assets/icons/ehcv.png';
 import HcvIcon from '../../../../assets/icons/hcv.png';
 import LcvIcon from '../../../../assets/icons/LCV.png';
 import McvIcon from '../../../../assets/icons/mcv.png';
-import LuxuryIcon from '../../../../assets/icons/Luxury.png';
-import PremiumIcon from '../../../../assets/icons/Premium.png';
-import SuvIcon from '../../../../assets/icons/SUV.png';
+import LuxuryIcon from '../../../../assets/icons/Luxury.webp';
+import PremiumIcon from '../../../../assets/icons/Premium.webp';
+import SuvIcon from '../../../../assets/icons/SUV.webp';
 import ScootyIcon from '../../../../assets/icons/scooty.png';
-import HatchbackIcon from '../../../../assets/icons/Hatchback.png';
-import BusIcon from '../../../../assets/icons/bus.png';
-import MiniBusIcon from '../../../../assets/icons/mini_bus.png';
-import MapBackground from '../../../../assets/map_image.png';
-import trucksImg from '@/assets/images/delivery/trucks.png';
-import bikeImg from '@/assets/images/delivery/bike.png';
-import moversImg from '@/assets/images/delivery/movers.png';
+import HatchbackIcon from '../../../../assets/icons/Hatchback.webp';
+import BusIcon from '../../../../assets/icons/bus.webp';
+import MiniBusIcon from '../../../../assets/icons/mini_bus.webp';
+import MapBackground from '../../../../assets/map_image.webp';
+import trucksImg from '@/assets/images/delivery/trucks.webp';
+import bikeImg from '@/assets/images/delivery/bike.webp';
+import moversImg from '@/assets/images/delivery/movers.webp';
 
 const inputClass = 'w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition-all focus:border-yellow-400 focus:ring-2 focus:ring-yellow-100';
 const labelClass = 'mb-2 block text-[12px] font-bold text-slate-700';

@@ -8,12 +8,12 @@ import { socketService } from '../../../../shared/api/socket';
 import { getLocalUserToken, userAuthService } from '../../services/authService';
 import { getCurrentRide, isActiveCurrentRide, saveCurrentRide } from '../../services/currentRideService';
 import { useBaseGoogleMapsLoader, HAS_VALID_GOOGLE_MAPS_KEY } from '../../../admin/utils/googleMaps';
-import LuxuryIcon from '@/assets/icons/Luxury.png';
-import PremiumIcon from '@/assets/icons/Premium.png';
-import SuvIcon from '@/assets/icons/SUV.png';
+import LuxuryIcon from '@/assets/icons/Luxury.webp';
+import PremiumIcon from '@/assets/icons/Premium.webp';
+import SuvIcon from '@/assets/icons/SUV.webp';
 import BikeIcon from '@/assets/icons/bike.png';
 import CarIcon from '@/assets/icons/car.png';
-import AutoIcon from '@/assets/icons/auto.png';
+import AutoIcon from '@/assets/icons/auto.webp';
 
 const MAP_OPTIONS = {
   disableDefaultUI: true,

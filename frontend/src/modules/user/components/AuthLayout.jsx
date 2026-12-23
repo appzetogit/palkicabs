@@ -1,9 +1,9 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import heroImg from '@/assets/landing/hero.png';
+import heroImg from '@/assets/landing/hero.webp';
 import { useSettings } from '../../../shared/context/SettingsContext';
 
-import mobilityBanner from '@/assets/images/mobility-banner-cartoony.png';
+import mobilityBanner from '@/assets/images/mobility-banner-cartoony.webp';
 
 const AuthLayout = ({ children, title, subtitle }) => {
   const { settings } = useSettings();

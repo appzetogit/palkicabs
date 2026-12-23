@@ -11,18 +11,18 @@ import ExplorerSection from '../components/ExplorerSection';
 // ... removed import ...
 
 import taxiFallback from '../../../assets/user-app/taxi.png';
-import bikeFallback from '../../../assets/user-app/bike.png';
+import bikeFallback from '../../../assets/user-app/bike.webp';
 import deliveryFallback from '../../../assets/user-app/delivery.png';
 import parcelFallback from '../../../assets/user-app/parcel.png';
 import truckFallback from '../../../assets/user-app/truck.png';
-import busFallback from '../../../assets/user-app/bus.png';
+import busFallback from '../../../assets/user-app/bus.webp';
 import fallbackCar from '../../../assets/user-app/fallback-car.png';
 import yellowTaxiImg from '../../../assets/user-app/yellow-taxi.jpg';
-import indiaGateRealImg from '@/assets/india_gate_real.png';
-import seamlessHighwayBg from '@/assets/seamless_highway_bg.png';
-import airplaneIcon from '../../../assets/3d images/AutoCab/airoplan.png';
-import railwayIcon from '../../../assets/3d images/AutoCab/one way.png';
-import busStationIcon from '../../../assets/3d images/AutoCab/bus.png';
+import indiaGateRealImg from '@/assets/india_gate_real.webp';
+import seamlessHighwayBg from '@/assets/seamless_highway_bg.webp';
+import airplaneIcon from '../../../assets/3d images/AutoCab/airoplan.webp';
+import railwayIcon from '../../../assets/3d images/AutoCab/one way.webp';
+import busStationIcon from '../../../assets/3d images/AutoCab/bus.webp';
 import api from '../../../shared/api/axiosInstance';
 import { useSettings } from '../../../shared/context/SettingsContext';
 import { useUserTheme } from '../../../shared/context/UserThemeContext';

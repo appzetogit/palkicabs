@@ -796,7 +796,7 @@ const AdminUserAppManagement = ({ tab: initialTab }) => {
                         name="image"
                         defaultValue={editItem ? editItem.image : ''}
                         className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:outline-none focus:border-[#405189] text-[13px] font-semibold"
-                        placeholder="e.g. /assets/user-app/bike.png"
+                        placeholder="e.g. /assets/user-app/bike.webp"
                       />
                     </div>
 

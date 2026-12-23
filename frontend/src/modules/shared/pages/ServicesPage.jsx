@@ -11,7 +11,7 @@ import {
   Headphones,
   ChevronRight
 } from 'lucide-react';
-import servicesHeroImg from '../../../assets/services_hero.png';
+import servicesHeroImg from '../../../assets/services_hero.webp';
 
 const ServicesPage = () => {
   const navigate = useNavigate();

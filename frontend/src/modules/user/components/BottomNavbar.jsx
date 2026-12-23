@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Home, Clock, Map, User } from 'lucide-react';
 import { useSettings, normalizeAssetUrl } from '../../../shared/context/SettingsContext';
 import { useUserTheme } from '../../../shared/context/UserThemeContext';
-import busIcon from '../../../assets/3d images/AutoCab/bus.png';
+import busIcon from '../../../assets/3d images/AutoCab/bus.webp';
 
 const isEnabledFlag = (value) => {
   if (typeof value === 'boolean') {

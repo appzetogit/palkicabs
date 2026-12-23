@@ -1,10 +1,10 @@
 import carIcon from '../../../../assets/icons/car.png';
 import bikeIcon from '../../../../assets/icons/bike.png';
-import autoIcon from '../../../../assets/icons/auto.png';
-import LuxuryIcon from '../../../../assets/icons/Luxury.png';
-import PremiumIcon from '../../../../assets/icons/Premium.png';
-import SuvIcon from '../../../../assets/icons/SUV.png';
-import busIcon from '../../../../assets/3d images/AutoCab/bus.png';
+import autoIcon from '../../../../assets/icons/auto.webp';
+import LuxuryIcon from '../../../../assets/icons/Luxury.webp';
+import PremiumIcon from '../../../../assets/icons/Premium.webp';
+import SuvIcon from '../../../../assets/icons/SUV.webp';
+import busIcon from '../../../../assets/3d images/AutoCab/bus.webp';
 
 export const PAGE_SIZE = 4;
 export const TABS = ['All', 'Rides', 'Parcels', 'Rental', 'Bus', 'Pooling', 'Outstation', 'Scheduled', 'Support'];

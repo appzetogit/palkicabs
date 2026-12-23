@@ -19,7 +19,7 @@ import { adminService } from '../../services/adminService';
 
 import CarIcon from '@/assets/icons/car.png';
 import BikeIcon from '@/assets/icons/bike.png';
-import AutoIcon from '@/assets/icons/auto.png';
+import AutoIcon from '@/assets/icons/auto.webp';
 
 const INDIA_CENTER = { lat: 22.7196, lng: 75.8577 };
 

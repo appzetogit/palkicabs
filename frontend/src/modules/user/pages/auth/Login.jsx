@@ -5,7 +5,7 @@ import { ChevronRight, ArrowLeft, Sun, Moon } from 'lucide-react';
 import { getLocalUserToken, userAuthService } from '../../services/authService';
 import { useSettings } from '../../../../shared/context/SettingsContext';
 import { useUserTheme } from '../../../../shared/context/UserThemeContext';
-import yellowTaxiLoginBg from '../../../../assets/images/yellow_taxi_login_bg.png';
+import yellowTaxiLoginBg from '../../../../assets/images/yellow_taxi_login_bg.webp';
 import { toast } from 'react-hot-toast';
 
 const extractLoginErrorMessage = (error) => {

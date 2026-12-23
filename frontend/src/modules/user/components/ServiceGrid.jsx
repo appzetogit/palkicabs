@@ -31,11 +31,11 @@ import { userService } from '../services/userService';
 import { X, LayoutGrid } from 'lucide-react';
 
 import taxiFallback from '../../../assets/user-app/taxi.png';
-import bikeFallback from '../../../assets/user-app/bike.png';
+import bikeFallback from '../../../assets/user-app/bike.webp';
 import deliveryFallback from '../../../assets/user-app/delivery.png';
 import parcelFallback from '../../../assets/user-app/parcel.png';
 import truckFallback from '../../../assets/user-app/truck.png';
-import busFallback from '../../../assets/user-app/bus.png';
+import busFallback from '../../../assets/user-app/bus.webp';
 import fallbackCar from '../../../assets/user-app/fallback-car.png';
 import { isHiddenService } from '../../../shared/utils/hiddenServices';
 

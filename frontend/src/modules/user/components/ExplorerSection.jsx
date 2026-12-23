@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useUserTheme } from '../../../shared/context/UserThemeContext';
-import indiaGateImg from '@/assets/india_gate_real.png';
+import indiaGateImg from '@/assets/india_gate_real.webp';
 import jaipurImg from '@/assets/jaipur.avif';
 import tajMahalImg from '@/assets/taj mahal.jpeg';
 

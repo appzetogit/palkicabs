@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { useUserTheme } from '../../../shared/context/UserThemeContext';
-import bikeImg from '../../../assets/user-app/bike.png';
+import bikeImg from '../../../assets/user-app/bike.webp';
 import parcelImg from '../../../assets/user-app/parcel.png';
 
 const ActionCard = ({ title, description, image, surfaceClass, glowClass, buttonBgClass, path }) => {

@@ -151,3 +151,12 @@ export const uploadRawFile = async ({
     resourceType: mimeType.startsWith('image/') ? 'image' : 'raw',
   };
 };
+
+// A photo posted as base64 is stored as a file, so documents and API responses carry only its URL.
+// Absolute, because the mobile apps cannot be relied on to resolve a relative one.
+export const toUploadUrl = async (value, publicIdPrefix) => {
+  if (!DATA_URL_PATTERN.test(String(value ?? ''))) return value;
+  const { secureUrl } = await uploadDataUrl({ dataUrl: value, publicIdPrefix });
+  if (!secureUrl.startsWith('/')) return secureUrl;
+  return `${String(env.publicFrontendUrl || '').replace(/\/+$/, '')}${secureUrl}`;
+};
