@@ -9466,7 +9466,18 @@ export const getAdminEarnings = async (query = {}) => {
     endDate.setHours(23, 59, 59, 999);
   }
 
-  const rides = await Ride.find({ status: RIDE_STATUS.COMPLETED })
+  // Same date rule as matchesAdminEarningDateRange, applied by the database so rides outside it are never loaded.
+  const range = { ...(startDate ? { $gte: startDate } : {}), ...(endDate ? { $lte: endDate } : {}) };
+  const inRange = startDate || endDate
+    ? { $or: [
+        { completedAt: range },
+        { completedAt: null, updatedAt: range },
+        { completedAt: null, updatedAt: null, createdAt: range },
+      ] }
+    : {};
+
+  const rides = await Ride.find({ status: RIDE_STATUS.COMPLETED, ...inRange })
+    .select('userId driverId vehicleTypeId fare commissionAmount driverEarnings serviceType vehicleIconType transport_type pricingSnapshot paymentMethod driverPaymentCollection subscriptionUsage status completedAt updatedAt createdAt')
     .sort({ completedAt: -1, updatedAt: -1, createdAt: -1 })
     .populate('userId', 'name phone')
     .populate({
