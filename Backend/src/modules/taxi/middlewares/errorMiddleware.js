@@ -23,9 +23,15 @@ export const errorHandler = (error, _req, res, _next) => {
     });
   }
 
+  const rawMessage = typeof error.message === 'string' ? error.message.trim() : '';
+  const safeMessage =
+    rawMessage && !['undefined', 'null', 'nan', '[object object]'].includes(rawMessage.toLowerCase())
+      ? rawMessage
+      : 'Internal server error';
+
   return res.status(statusCode).json({
     success: false,
-    message: error.message || 'Internal server error',
+    message: safeMessage,
     details: error instanceof ApiError ? error.details : undefined,
   });
 };

@@ -16,13 +16,20 @@ import { getOrLoadCachedValue } from '../../../utils/cache.js';
  * old behaviour instead of an empty map.
  */
 
-const DIRECTIONS_URL = 'https://maps.googleapis.com/maps/api/directions/json';
+const DIRECTIONS_URL = 'https://routes.googleapis.com/directions/v2:computeRoutes';
 const OSRM_URL = 'https://router.project-osrm.org/route/v1/driving';
 const REQUEST_TIMEOUT_MS = 6000;
 
-const toCoordinateString = (coordinates = []) => {
+const toRoutesWaypoint = (coordinates = []) => {
   const [lng, lat] = coordinates;
-  return `${Number(lat)},${Number(lng)}`;
+  return {
+    location: {
+      latLng: {
+        latitude: Number(lat),
+        longitude: Number(lng),
+      },
+    },
+  };
 };
 
 const isUsableCoordinate = (coordinates) =>
@@ -33,12 +40,12 @@ const isUsableCoordinate = (coordinates) =>
 
 /// Never let routing hold up a booking. A slow provider must cost the rider a
 /// polyline, not their ride.
-const fetchWithTimeout = async (url) => {
+const fetchWithTimeout = async (url, options = {}) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
-    const response = await fetch(url, { signal: controller.signal });
+    const response = await fetch(url, { ...options, signal: controller.signal });
     if (!response.ok) return null;
     return await response.json();
   } catch {
@@ -48,32 +55,40 @@ const fetchWithTimeout = async (url) => {
   }
 };
 
+const parseDurationSeconds = (durationValue) => {
+  const match = String(durationValue || '').trim().match(/^([\d.]+)s$/);
+  return match ? Number(match[1]) : 0;
+};
+
 const fromGoogle = async ({ pickupCoords, dropCoords, stopCoords }) => {
   const key = env.googleMapsApiKey;
   if (!key) return null;
 
-  const params = new URLSearchParams({
-    origin: toCoordinateString(pickupCoords),
-    destination: toCoordinateString(dropCoords),
-    key,
+  const requestBody = {
+    origin: toRoutesWaypoint(pickupCoords),
+    destination: toRoutesWaypoint(dropCoords),
+    ...(stopCoords.length ? { intermediates: stopCoords.map(toRoutesWaypoint) } : {}),
+    travelMode: 'DRIVE',
+  };
+
+  const body = await fetchWithTimeout(DIRECTIONS_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': key,
+      'X-Goog-FieldMask': 'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline',
+    },
+    body: JSON.stringify(requestBody),
   });
+  const route = body?.routes?.[0];
+  const polyline = route?.polyline?.encodedPolyline;
+  if (!polyline) return null;
 
-  if (stopCoords.length) {
-    params.set('waypoints', stopCoords.map(toCoordinateString).join('|'));
-  }
-
-  const body = await fetchWithTimeout(`${DIRECTIONS_URL}?${params.toString()}`);
-  const route = body?.status === 'OK' ? body.routes?.[0] : null;
-  if (!route?.overview_polyline?.points) return null;
-
-  // A route with waypoints comes back as one leg per hop, so the totals are a
-  // sum rather than legs[0].
-  const legs = Array.isArray(route.legs) ? route.legs : [];
-  const distanceMeters = legs.reduce((total, leg) => total + Number(leg?.distance?.value || 0), 0);
-  const durationSeconds = legs.reduce((total, leg) => total + Number(leg?.duration?.value || 0), 0);
+  const distanceMeters = Number(route?.distanceMeters || 0);
+  const durationSeconds = parseDurationSeconds(route?.duration);
 
   return {
-    polyline: route.overview_polyline.points,
+    polyline,
     distanceMeters,
     durationMinutes: durationSeconds / 60,
     provider: 'google',

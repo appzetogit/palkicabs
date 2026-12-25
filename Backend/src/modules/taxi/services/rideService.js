@@ -1692,19 +1692,9 @@ export const serializeRideRealtime = (ride) => ({
   paymentMethod: ride.paymentMethod,
   collectedVia: ride.collectedVia || 'cash',
   tollCharges: serializeTollCharges(ride.tollCharges),
-  // Driver's own static UPI handle + QR, exposed to the rider ONLY once admin
-  // has verified it. The rider app uses this at ride-end to render a scannable
-  // QR and a upi:// deep link. Never includes bank account number / IFSC.
-  driverPayment: (() => {
-    const bank = ride.driverId?.bankDetails;
-    if (!bank || bank.upiVerificationStatus !== 'verified') return null;
-    if (!bank.upiId && !bank.qrCodeImage) return null;
-    return {
-      upiId: bank.upiId || '',
-      qrCodeImage: bank.qrCodeImage || '',
-      payeeName: ride.driverId?.name || '',
-    };
-  })(),
+  // Driver bank/UPI details are strictly for Admin withdrawal settlements and
+  // are never exposed on rider-facing ride payloads.
+  driverPayment: null,
   subscriptionUsage: ride.subscriptionUsage?.covered
     ? {
         covered: true,
