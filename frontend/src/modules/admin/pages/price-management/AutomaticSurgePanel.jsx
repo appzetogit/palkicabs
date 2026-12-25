@@ -81,7 +81,7 @@ const AutomaticSurgePanel = () => {
 
   useEffect(() => {
     load();
-    const timer = setInterval(() => load({ quiet: true }), REFRESH_MS);
+    const timer = setInterval(() => { if (!document.hidden) load({ quiet: true }); }, REFRESH_MS);
     return () => clearInterval(timer);
   }, [load]);
 

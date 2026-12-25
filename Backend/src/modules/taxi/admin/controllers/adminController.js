@@ -801,7 +801,7 @@ export const deleteVehicleType = asyncHandler(async (req, res) => {
 });
 
 export const getOwners = asyncHandler(async (req, res) =>
-  ok(res, { results: await adminService.listOwners(req.query, req.auth?.admin) }),
+  ok(res, await adminService.listOwners(req.query, req.auth?.admin, { paged: true })),
 );
 export const getOwner = asyncHandler(async (req, res) =>
   ok(res, await adminService.getOwnerById(req.params.id, req.auth?.admin)),
@@ -837,8 +837,8 @@ export const deleteFleetVehicle = asyncHandler(async (req, res) => {
   ok(res, { deleted: true });
 });
 
-export const getOwnerBookings = asyncHandler(async (_req, res) =>
-  ok(res, { results: await adminService.listOwnerBookings() }),
+export const getOwnerBookings = asyncHandler(async (req, res) =>
+  ok(res, await adminService.listOwnerBookings(req.query)),
 );
 export const createOwnerBooking = asyncHandler(async (req, res) =>
   ok(res, await adminService.createOwnerBooking(req.body)),
@@ -873,8 +873,8 @@ export const getTodayEarnings = asyncHandler(async (_req, res) =>
 export const getCancelChart = asyncHandler(async (_req, res) =>
   ok(res, await adminService.getCancelChart()),
 );
-export const getWithdrawals = asyncHandler(async (_req, res) =>
-  ok(res, { results: await adminService.listWithdrawals() }),
+export const getWithdrawals = asyncHandler(async (req, res) =>
+  ok(res, await adminService.listWithdrawals(req.query)),
 );
 
 export const getZones = asyncHandler(async (req, res) =>

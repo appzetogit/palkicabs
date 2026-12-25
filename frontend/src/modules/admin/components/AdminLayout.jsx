@@ -999,7 +999,7 @@ const AdminLayout = () => {
               tab: 'all',
               search: '',
             }),
-          adminService.getOwnerBookings(),
+          adminService.getOwnerBookings({ page: 1, limit: 50 }),
         ]);
 
         if (!active) {
@@ -1013,7 +1013,7 @@ const AdminLayout = () => {
         const bookingsResults =
           bookingsResponse?.data?.results || bookingsResponse?.results || [];
         const rideRequestTotal = Math.max(0, Number(rideRequestPaginator?.total || rideRequestResults.length || 0));
-        const bookingsTotal = Array.isArray(bookingsResults) ? bookingsResults.length : 0;
+        const bookingsTotal = Number(bookingsResponse?.data?.paginator?.total ?? bookingsResults.length) || 0;
 
         if (!isTripsRoute) {
           setRideRequestFeed({
@@ -1070,7 +1070,7 @@ const AdminLayout = () => {
     };
 
     syncUnreadNotifications();
-    const intervalId = window.setInterval(syncUnreadNotifications, 30000);
+    const intervalId = window.setInterval(() => { if (!document.hidden) syncUnreadNotifications(); }, 30000);
 
     const handleWindowFocus = () => {
       syncUnreadNotifications();
@@ -1119,7 +1119,7 @@ const AdminLayout = () => {
           return;
         }
 
-        const response = await adminService.getOwnerBookings();
+        const response = await adminService.getOwnerBookings({ page: 1, limit: 50 });
         if (!isMounted) return;
 
         setBookingsFeed(response?.data?.results || response?.results || []);

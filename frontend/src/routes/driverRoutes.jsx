@@ -1,7 +1,7 @@
 import { Navigate, Route } from 'react-router-dom';
-import DriverLayout from '../modules/driver/components/DriverLayout';
 import { getAuthenticatedDriverRole, getLocalDriverToken } from '../modules/driver/services/registrationService';
 import {
+  DriverLayout,
   ActiveTrip,
   AddDriver,
   AddVehicle,

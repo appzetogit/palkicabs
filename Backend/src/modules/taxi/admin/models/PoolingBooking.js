@@ -171,6 +171,8 @@ const poolingBookingSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+poolingBookingSchema.index({ user: 1, createdAt: -1 });
+poolingBookingSchema.index({ vehicle: 1, travelDate: -1 });
 poolingBookingSchema.index({ user: 1 });
 poolingBookingSchema.index({ route: 1 });
 poolingBookingSchema.index({ travelDate: 1 });

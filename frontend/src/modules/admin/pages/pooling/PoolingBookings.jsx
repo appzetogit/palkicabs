@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import {
   CalendarDays,
   Search,
@@ -16,34 +16,22 @@ import {
 } from 'lucide-react';
 import { adminService } from '../../services/adminService';
 import toast from 'react-hot-toast';
+import Pager, { usePagedList } from '../../components/Pager';
 
 const PoolingBookings = () => {
-  const [bookings, setBookings] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [paymentFilter, setPaymentFilter] = useState('all');
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const {
+    rows: bookings, paginator, page, setPage, loading, reload,
+  } = usePagedList(adminService.getPoolingBookings, {
+    search: searchTerm.trim(), status: statusFilter, payment: paymentFilter,
+  });
 
-  const loadBookings = async (showToast = false) => {
-    if (showToast) setIsRefreshing(true);
-    else setLoading(true);
-    
-    try {
-      const response = await adminService.getPoolingBookings();
-      setBookings(response.data || []);
-      if (showToast) toast.success('Bookings refreshed');
-    } catch (error) {
-      toast.error('Failed to load pooling bookings');
-    } finally {
-      setLoading(false);
-      setIsRefreshing(false);
-    }
+  const loadBookings = (showToast = false) => {
+    reload();
+    if (showToast) toast.success('Bookings refreshed');
   };
-
-  useEffect(() => {
-    loadBookings();
-  }, []);
 
   const handleStatusChange = async (id, status) => {
     if (!window.confirm(`Are you sure you want to mark this booking as ${status}?`)) return;
@@ -56,24 +44,7 @@ const PoolingBookings = () => {
     }
   };
 
-  const filteredBookings = useMemo(() => {
-    return bookings.filter(b => {
-      const query = searchTerm.toLowerCase().trim();
-      const matchSearch = 
-        !query ||
-        b.bookingId?.toLowerCase().includes(query) ||
-        b._id?.toLowerCase().includes(query) ||
-        b.user?.name?.toLowerCase().includes(query) ||
-        b.user?.phone?.toLowerCase().includes(query) ||
-        b.route?.routeName?.toLowerCase().includes(query) ||
-        b.bookingStatus?.toLowerCase().includes(query);
-      
-      const matchStatus = statusFilter === 'all' || b.bookingStatus === statusFilter;
-      const matchPayment = paymentFilter === 'all' || b.paymentStatus === paymentFilter;
-
-      return matchSearch && matchStatus && matchPayment;
-    });
-  }, [bookings, searchTerm, statusFilter, paymentFilter]);
+  const filteredBookings = bookings;
 
   const getStatusStyle = (status) => {
     switch (status) {
@@ -104,10 +75,10 @@ const PoolingBookings = () => {
           <div className="flex items-center gap-2">
             <button
               onClick={() => loadBookings(true)}
-              disabled={isRefreshing || loading}
+              disabled={loading}
               className="inline-flex items-center gap-1.5 rounded-xl bg-yellow-400 px-3 py-1.5 text-xs font-bold text-slate-900 shadow-sm transition hover:bg-yellow-500 disabled:opacity-70"
             >
-              <RefreshCcw size={14} className={isRefreshing ? "animate-spin" : ""} />
+              <RefreshCcw size={14} className={loading ? "animate-spin" : ""} />
               Refresh Data
             </button>
           </div>
@@ -301,6 +272,7 @@ const PoolingBookings = () => {
             </tbody>
           </table>
         </div>
+        <Pager paginator={paginator} page={page} setPage={setPage} />
       </div>
     </div>
   );

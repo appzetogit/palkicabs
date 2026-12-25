@@ -46,4 +46,7 @@ const withdrawalRequestSchema = new mongoose.Schema({
   status: { type: String, enum: ['pending', 'completed', 'cancelled'], default: 'pending' }
 }, { timestamps: true });
 
+withdrawalRequestSchema.index({ driver_id: 1, createdAt: -1 });
+withdrawalRequestSchema.index({ status: 1, createdAt: -1 });
+
 export const WithdrawalRequest = mongoose.models.TaxiWithdrawalRequest || mongoose.model('TaxiWithdrawalRequest', withdrawalRequestSchema);

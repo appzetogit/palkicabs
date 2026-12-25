@@ -839,6 +839,7 @@ const DriverHome = () => {
             loadScheduledRides();
         };
         const refreshInterval = window.setInterval(() => {
+            if (document.hidden) return;
             refreshNotificationCount();
             loadScheduledRides();
         }, 30000);
@@ -1238,7 +1239,7 @@ const DriverHome = () => {
         };
 
         syncSummary();
-        intervalId = setInterval(syncSummary, isOnline ? 30000 : 120000);
+        intervalId = setInterval(() => { if (!document.hidden) syncSummary(); }, isOnline ? 30000 : 120000);
 
         const handleVisibilityChange = () => {
             if (document.visibilityState === 'visible') {

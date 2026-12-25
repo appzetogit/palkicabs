@@ -22,6 +22,7 @@ import { useNavigate } from 'react-router-dom';
 import { adminService } from '../../services/adminService';
 import OwnerFormPanel from './OwnerFormPanel';
 import AdminPageHeader from '../../components/ui/AdminPageHeader';
+import Pager, { usePagedList } from '../../components/Pager';
 
 const initialFormData = {
   company_name: '',
@@ -48,7 +49,6 @@ const ManageOwners = () => {
   const navigate = useNavigate();
   const [view, setView] = useState('list');
   const [editingId, setEditingId] = useState(null);
-  const [owners, setOwners] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [areas, setAreas] = useState([]);
@@ -57,19 +57,18 @@ const ManageOwners = () => {
   const [itemsPerPage, setItemsPerPage] = useState(10);
   const [formData, setFormData] = useState(initialFormData);
   const [showFilters, setShowFilters] = useState(false);
+  const {
+    rows: owners, setRows: setOwners, paginator, page, setPage, reload: reloadOwners, loading: ownersLoading,
+  } = usePagedList(adminService.getOwners, { search: searchTerm.trim() }, itemsPerPage);
 
   const fetchInitialData = async () => {
     setIsLoading(true);
     try {
-      const [ownersResponse, locationsResponse, modulesResponse] = await Promise.all([
-        adminService.getOwners(),
+      reloadOwners();
+      const [locationsResponse, modulesResponse] = await Promise.all([
         adminService.getServiceLocations(),
         adminService.getRideModules(),
       ]);
-
-      if (ownersResponse.success) {
-        setOwners(ownersResponse.data?.results || []);
-      }
 
       if (locationsResponse.success) {
         const locations = Array.isArray(locationsResponse.data)
@@ -213,18 +212,12 @@ const ManageOwners = () => {
     }
   };
 
-  const filteredOwners = owners.filter((owner) =>
-    owner.company_name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    owner.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    owner.email?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredOwners = owners;
 
   const formatMobile = (mobile) => {
     if (!mobile) return '-';
     return mobile.startsWith('+') ? mobile : `+91${mobile}`;
   };
-
-  const visibleStart = filteredOwners.length > 0 ? 1 : 0;
 
   return (
     <div className="min-h-screen bg-gray-50 font-sans">
@@ -340,7 +333,7 @@ const ManageOwners = () => {
                           </div>
                         </td>
                       </tr>
-                    ) : filteredOwners.length === 0 ? (
+                    ) : ownersLoading && filteredOwners.length === 0 ? null : filteredOwners.length === 0 ? (
                       <tr>
                         <td colSpan="6" className="px-6 py-16 text-center text-sm text-gray-400">No owners found</td>
                       </tr>
@@ -399,16 +392,7 @@ const ManageOwners = () => {
               </div>
 
               {/* Footer */}
-              {!isLoading && filteredOwners.length > 0 && (
-                <div className="px-6 py-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-400">
-                  <span>Showing 1 to {filteredOwners.length} of {filteredOwners.length} entries</span>
-                  <div className="flex items-center gap-1">
-                    <button className="px-3 py-1.5 border border-gray-200 rounded text-sm font-bold text-gray-400" disabled>Prev</button>
-                    <button className="w-7 h-7 rounded bg-yellow-400 text-black text-sm font-bold">1</button>
-                    <button className="px-3 py-1.5 border border-gray-200 rounded text-sm font-bold text-gray-400" disabled>Next</button>
-                  </div>
-                </div>
-              )}
+              <Pager paginator={paginator} page={page} setPage={setPage} />
             </div>
 
             </MotionDiv>

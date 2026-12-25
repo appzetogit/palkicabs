@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { ChevronDown, ChevronRight, Eye, FileSearch, Loader2, Menu } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 import { adminService } from '../../services/adminService';
 import AdminPageHeader from '../../components/ui/AdminPageHeader';
+import Pager, { usePagedList } from '../../components/Pager';
 
 const formatDate = (value) => {
   if (!value) return '-';
@@ -46,44 +47,9 @@ const getStatusClass = (status) => {
 const WithdrawalRequestOwners = () => {
   const navigate = useNavigate();
   const [itemsPerPage, setItemsPerPage] = useState(10);
-  const [page, setPage] = useState(1);
-  const [requests, setRequests] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    const fetchWithdrawals = async () => {
-      setIsLoading(true);
-
-      try {
-        const response = await adminService.getWithdrawals();
-
-        if (response.success) {
-          const results = response.data?.results || response.data || [];
-          setRequests(results.filter((item) => item.owner_id || item.owner));
-        }
-      } catch (error) {
-        console.error('Owner withdrawals fetch failed:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchWithdrawals();
-  }, []);
-
-  useEffect(() => {
-    setPage(1);
-  }, [itemsPerPage]);
-
-  const totalEntries = requests.length;
-  const totalPages = Math.max(1, Math.ceil(totalEntries / itemsPerPage));
-  const safePage = Math.min(page, totalPages);
-  const pagedRequests = useMemo(() => {
-    const start = (safePage - 1) * itemsPerPage;
-    return requests.slice(start, start + itemsPerPage);
-  }, [itemsPerPage, requests, safePage]);
-  const showingFrom = totalEntries === 0 ? 0 : (safePage - 1) * itemsPerPage + 1;
-  const showingTo = totalEntries === 0 ? 0 : Math.min(showingFrom + pagedRequests.length - 1, totalEntries);
+  const {
+    rows: pagedRequests, paginator, page, setPage, loading: isLoading,
+  } = usePagedList(adminService.getWithdrawals, { type: 'owner' }, itemsPerPage);
 
   return (
     <div className="min-h-screen bg-gray-50 font-sans text-gray-950">
@@ -185,35 +151,7 @@ const WithdrawalRequestOwners = () => {
 
         </div>
 
-        <div className="mt-4 flex items-center justify-between pb-6">
-          <p className="text-sm font-medium text-slate-400">
-            Showing {showingFrom} to {showingTo} of {totalEntries} entries
-          </p>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-              disabled={safePage <= 1}
-              className="rounded border border-gray-200 bg-white px-4 py-2 text-sm text-slate-500 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              Prev
-            </button>
-            <button
-              type="button"
-              className="rounded bg-yellow-400 px-4 py-2 text-sm font-bold text-black"
-            >
-              {safePage}
-            </button>
-            <button
-              type="button"
-              onClick={() => setPage((current) => Math.min(totalPages, current + 1))}
-              disabled={safePage >= totalPages}
-              className="rounded border border-gray-200 bg-white px-4 py-2 text-sm text-slate-500 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              Next
-            </button>
-          </div>
-        </div>
+        <Pager paginator={paginator} page={page} setPage={setPage} />
         </div>
       </div>
     </div>

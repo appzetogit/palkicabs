@@ -1,14 +1,15 @@
+import { lazy } from 'react';
 import { Route, useOutletContext } from 'react-router-dom';
 import LandingShell from './LandingShell';
 import { LANDING_TABS } from './landingTabs';
-import PalkiHome from './pages/home/PalkiHome';
-import AboutUs from './pages/AboutUs';
-import Services from './pages/Services';
-import Corporate from './pages/Corporate';
-import Partner from './pages/Partner';
-import Driver from './pages/Driver';
-import Advertise from './pages/Advertise';
-import ContactUs from './pages/ContactUs';
+const PalkiHome = lazy(() => import('./pages/home/PalkiHome'));
+const AboutUs = lazy(() => import('./pages/AboutUs'));
+const Services = lazy(() => import('./pages/Services'));
+const Corporate = lazy(() => import('./pages/Corporate'));
+const Partner = lazy(() => import('./pages/Partner'));
+const Driver = lazy(() => import('./pages/Driver'));
+const Advertise = lazy(() => import('./pages/Advertise'));
+const ContactUs = lazy(() => import('./pages/ContactUs'));
 // import PalkiBus from './pages/PalkiBus';
 
 /**
@@ -19,7 +20,6 @@ import ContactUs from './pages/ContactUs';
  */
 const withShellContext = (Component) => {
   const Wrapped = () => <Component {...(useOutletContext() ?? {})} />;
-  Wrapped.displayName = `LandingRoute(${Component.name})`;
   return Wrapped;
 };
 

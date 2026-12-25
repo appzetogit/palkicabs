@@ -1,3 +1,4 @@
+import { findPage, searchRegex } from '../../../../utils/paginate.js';
 import { PoolingVehicle } from '../models/PoolingVehicle.js';
 import { PoolingBooking } from '../models/PoolingBooking.js';
 import { PoolingRoute } from '../models/PoolingRoute.js';
@@ -260,12 +261,32 @@ export const rejectPoolingVehicle = asyncHandler(async (req, res) => {
 // --- Pooling Bookings ---
 
 export const getPoolingBookings = asyncHandler(async (req, res) => {
-  const bookings = await PoolingBooking.find()
-    .populate('user', 'name phone email')
-    .populate('route', 'routeName originLabel destinationLabel')
-    .populate('vehicle', 'name vehicleNumber driverName driverPhone')
-    .sort({ createdAt: -1 });
-  return ok(res, bookings, 'Pooling bookings fetched successfully');
+  const filter = {};
+  const { status, payment } = req.query;
+  if (status && status !== 'all') filter.bookingStatus = String(status);
+  if (payment && payment !== 'all') filter.paymentStatus = String(payment);
+
+  const search = searchRegex(req.query.search);
+  if (search) {
+    const [users, routes] = await Promise.all([
+      User.find({ $or: [{ name: search }, { phone: search }] }).select('_id').lean(),
+      PoolingRoute.find({ routeName: search }).select('_id').lean(),
+    ]);
+    filter.$or = [
+      { bookingId: search },
+      { bookingStatus: search },
+      { user: { $in: users.map((user) => user._id) } },
+      { route: { $in: routes.map((route) => route._id) } },
+    ];
+  }
+
+  const page = await findPage(PoolingBooking, filter, req.query, (find) =>
+    find
+      .populate('user', 'name phone email')
+      .populate('route', 'routeName originLabel destinationLabel')
+      .populate('vehicle', 'name vehicleNumber driverName driverPhone'));
+  // Unpaged callers keep the plain array they have always received.
+  return ok(res, page.paginator ? page : page.results, 'Pooling bookings fetched successfully');
 });
 
 export const updatePoolingBookingStatus = asyncHandler(async (req, res) => {

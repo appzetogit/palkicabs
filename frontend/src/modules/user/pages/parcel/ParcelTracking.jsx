@@ -429,7 +429,7 @@ const ParcelTracking = () => {
 
     hydrateRideStateRef.current = hydrateRideState;
     hydrateRideState();
-    const intervalId = window.setInterval(hydrateRideState, ACTIVE_RIDE_VALIDATE_MS);
+    const intervalId = window.setInterval(() => { if (!document.hidden) hydrateRideState(); }, ACTIVE_RIDE_VALIDATE_MS);
 
     return () => {
       active = false;

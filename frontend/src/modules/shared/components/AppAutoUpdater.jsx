@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-const CHECK_INTERVAL_MS = 60 * 1000;
+const CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const INITIAL_CHECK_DELAY_MS = 1500;
 
 const getCurrentEntryScript = () => {
@@ -49,7 +49,7 @@ const AppAutoUpdater = () => {
     };
 
     const initialCheckTimer = window.setTimeout(checkForUpdate, INITIAL_CHECK_DELAY_MS);
-    const interval = window.setInterval(checkForUpdate, CHECK_INTERVAL_MS);
+    const interval = window.setInterval(() => { if (!document.hidden) checkForUpdate(); }, CHECK_INTERVAL_MS);
     window.addEventListener('focus', checkForUpdate);
     window.addEventListener('pageshow', checkForUpdate);
 

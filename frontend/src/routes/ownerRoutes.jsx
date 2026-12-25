@@ -1,7 +1,7 @@
 import { Navigate, Route } from 'react-router-dom';
-import DriverLayout from '../modules/driver/components/DriverLayout';
 import { DriverEntryRedirect } from './driverRoutes';
 import {
+  DriverLayout,
   AddDriver,
   AddVehicle,
   ApplicationStatus,

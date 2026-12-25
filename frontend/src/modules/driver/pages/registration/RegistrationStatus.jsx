@@ -23,7 +23,7 @@ import {
   verifyDriverRcDocument,
 } from "../../services/registrationService";
 
-const APPROVAL_POLL_MS = 2500;
+const APPROVAL_POLL_MS = 10000;
 const normalizePortalRole = (role) => {
   const normalized = String(role || "").toLowerCase();
   if (normalized === "owner") return "owner";
@@ -204,7 +204,7 @@ const RegistrationStatus = () => {
     };
 
     checkApproval();
-    timeoutRef.current = setInterval(checkApproval, APPROVAL_POLL_MS);
+    timeoutRef.current = setInterval(() => { if (!document.hidden) checkApproval(); }, APPROVAL_POLL_MS);
 
     return () => {
       mountedRef.current = false;

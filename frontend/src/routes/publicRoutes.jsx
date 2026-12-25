@@ -1,8 +1,8 @@
 import { Route } from 'react-router-dom';
 import UserProtectedRoute, { UserHomeRoute } from '../guards/UserProtectedRoute';
 import landingRoutes from '../modules/landing/landingRoutes';
-import RideComplete from '../modules/user/pages/ride/RideComplete';
 import {
+  RideComplete,
   Activity,
   AddressSettings,
   AirportCab,

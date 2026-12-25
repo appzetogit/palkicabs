@@ -246,7 +246,7 @@ const Ongoing = () => {
 
   // Live view: refresh quietly every 15s.
   useEffect(() => {
-    const id = window.setInterval(() => { loadRows(); }, 15000);
+    const id = window.setInterval(() => { if (!document.hidden) loadRows(); }, 15000);
     return () => window.clearInterval(id);
   }, [loadRows]);
 

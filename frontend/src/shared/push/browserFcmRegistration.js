@@ -1,5 +1,3 @@
-import { getApps, initializeApp } from 'firebase/app';
-import { getMessaging, getToken, isSupported } from 'firebase/messaging';
 import { getLocalDriverToken, saveDriverFcmToken } from '../../modules/driver/services/registrationService';
 import { getLocalUserToken, userAuthService } from '../../modules/user/services/authService';
 
@@ -100,7 +98,13 @@ const persistRegistration = (payload) => {
   }));
 };
 
-const getFirebaseApp = () => {
+// Firebase is downloaded only once someone signed in actually needs push.
+const loadFirebase = async () => ({
+  ...(await import('firebase/app')),
+  ...(await import('firebase/messaging')),
+});
+
+const getFirebaseApp = ({ getApps, initializeApp }) => {
   if (!hasFirebaseConfig()) {
     return null;
   }
@@ -110,7 +114,7 @@ const getFirebaseApp = () => {
 
 const getMessagingSupport = async () => {
   if (!messagingSupportPromise) {
-    messagingSupportPromise = isSupported().catch(() => false);
+    messagingSupportPromise = loadFirebase().then(({ isSupported }) => isSupported()).catch(() => false);
   }
 
   return messagingSupportPromise;
@@ -214,7 +218,9 @@ const registerBrowserFcmToken = async ({ interactive = false } = {}) => {
     }
   }
 
-  const app = getFirebaseApp();
+  const firebase = await loadFirebase();
+  const { getMessaging, getToken } = firebase;
+  const app = getFirebaseApp(firebase);
   if (!app) {
     return { ok: false, reason: 'firebase-app-missing' };
   }

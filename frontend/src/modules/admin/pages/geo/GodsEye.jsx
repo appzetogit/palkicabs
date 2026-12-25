@@ -169,7 +169,7 @@ const GodsEye = () => {
     if (filters.refreshMode === 'manual') return;
     const seconds = parseInt(filters.refreshMode, 10);
     if (!isNaN(seconds) && seconds > 0) {
-      const interval = setInterval(fetchMapData, seconds * 1000);
+      const interval = setInterval(() => { if (!document.hidden) fetchMapData(); }, seconds * 1000);
       return () => clearInterval(interval);
     }
   }, [filters.refreshMode, fetchMapData]);

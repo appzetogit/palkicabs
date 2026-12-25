@@ -155,7 +155,7 @@ export const adminService = {
   /**
    * Owner Management
    */
-  getOwners: () => api.get('/admin/owner-management/manage-owners'),
+  getOwners: (params) => api.get('/admin/owner-management/manage-owners', { params }),
   getOwner: (id) => api.get(`/admin/owner-management/manage-owners/${id}`),
   createOwner: (ownerData) => api.post('/admin/owner-management/manage-owners', ownerData),
   updateOwner: (id, ownerData) => api.patch(`/admin/owner-management/manage-owners/${id}`, ownerData),
@@ -163,7 +163,7 @@ export const adminService = {
   approveOwner: (id, data) => api.patch(`/admin/owner-management/manage-owners/${id}/approve`, data),
   approveOwnerSignupFromDriver: (driverId) =>
     api.patch(`/admin/owner-management/pending-owners/${driverId}/approve`),
-  getOwnerBookings: () => api.get('/admin/owner-management/bookings'),
+  getOwnerBookings: (params) => api.get('/admin/owner-management/bookings', { params }),
   createOwnerBooking: (data) => api.post('/admin/owner-management/bookings', data),
   updateOwnerBooking: (id, data) => api.patch(`/admin/owner-management/bookings/${id}`, data),
   deleteOwnerBooking: (id) => api.delete(`/admin/owner-management/bookings/${id}`),
@@ -228,7 +228,7 @@ export const adminService = {
   getUserWallets: () => api.get('/admin/wallet/users'),
   getDriverWallets: () => api.get('/admin/wallet/drivers'),
   getWithdrawalRequests: () => api.get('/admin/wallet/withdrawals'),
-  getWithdrawals: () => api.get('/admin/wallet/withdrawals'),
+  getWithdrawals: (params) => api.get('/admin/wallet/withdrawals', { params }),
   updateWithdrawalStatus: (id, status) => api.patch(`/admin/wallet/withdrawals/${id}`, { status }),
 
   /**
@@ -285,7 +285,7 @@ export const adminService = {
   updatePoolingVehicle: (id, data) => api.patch(`/admin/pooling-vehicles/${id}`, data),
   deletePoolingVehicle: (id) => api.delete(`/admin/pooling-vehicles/${id}`),
 
-  getPoolingBookings: () => api.get('/admin/pooling-bookings'),
+  getPoolingBookings: (params) => api.get('/admin/pooling-bookings', { params }),
   updatePoolingBookingStatus: (id, status) => api.patch(`/admin/pooling-bookings/${id}/status`, { status }),
 
   getAdminBusBookings: (params = {}) => api.get('/admin/bus-bookings', { params }),

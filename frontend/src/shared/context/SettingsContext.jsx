@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import api from '../api/axiosInstance';
 import { BACKEND_ORIGIN } from '../api/runtimeConfig';
 import { isHiddenService } from '../utils/hiddenServices';
@@ -218,7 +218,10 @@ export const SettingsProvider = ({ children }) => {
   const [hasBootstrapSettings, setHasBootstrapSettings] = useState(Boolean(cachedSettings));
   const [modules, setModules] = useState([]);
 
+  const lastFetchRef = useRef(0);
+
   const fetchSettings = async () => {
+    lastFetchRef.current = Date.now();
     try {
       const response = await api.get('/users/bootstrap');
       const data = response?.data?.data || response?.data || {};
@@ -250,16 +253,18 @@ export const SettingsProvider = ({ children }) => {
 
   useEffect(() => {
     const refreshOnResume = () => {
+      // focus and pageshow fire together, and on every app switch.
+      if (Date.now() - lastFetchRef.current < 60 * 1000) return;
       fetchSettings();
     };
 
     window.addEventListener('pageshow', refreshOnResume);
-    window.addEventListener('online', refreshOnResume);
+    window.addEventListener('online', fetchSettings);
     window.addEventListener('focus', refreshOnResume);
 
     return () => {
       window.removeEventListener('pageshow', refreshOnResume);
-      window.removeEventListener('online', refreshOnResume);
+      window.removeEventListener('online', fetchSettings);
       window.removeEventListener('focus', refreshOnResume);
     };
   }, []);

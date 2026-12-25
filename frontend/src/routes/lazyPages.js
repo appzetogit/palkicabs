@@ -308,3 +308,6 @@ export const UserEventsHome = lazy(() => import('../modules/user/pages/events/Ev
 export const UserEventNew = lazy(() => import('../modules/user/pages/events/EventNew'));
 export const UserEventBookingDetail = lazy(() => import('../modules/user/pages/events/EventBookingDetail'));
 export const DriverEventHub = lazy(() => import('../modules/driver/pages/events/EventDriverHub'));
+
+export const RideComplete = lazy(() => import('../modules/user/pages/ride/RideComplete'));
+export const DriverLayout = lazy(() => import('../modules/driver/components/DriverLayout'));

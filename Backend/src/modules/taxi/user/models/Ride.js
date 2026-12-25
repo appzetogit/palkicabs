@@ -828,6 +828,8 @@ const rideSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+rideSchema.index({ createdAt: -1 }); // admin ride lists sort the whole collection
+rideSchema.index({ status: 1, completedAt: -1 }); // payments and earnings reports
 rideSchema.index({ userId: 1, createdAt: -1 });
 rideSchema.index({ driverId: 1, createdAt: -1 });
 rideSchema.index({ driverId: 1, status: 1 });

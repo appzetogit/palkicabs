@@ -593,6 +593,7 @@ driverSchema.index({ status: 1, deletedAt: 1 });
 driverSchema.index({ phone: 1, deletedAt: 1 });
 driverSchema.index({ acquiredByEmployeeCode: 1 });
 
+driverSchema.index({ isOnline: 1, isOnRide: 1 }); // surge engine and dashboard, every minute
 driverSchema.index({ location: '2dsphere' });
 driverSchema.index({ 'routeBooking.anchorLocation': '2dsphere' });
 

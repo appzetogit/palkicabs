@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { randomBytes } from 'node:crypto';
 import { ApiError } from '../../../../utils/ApiError.js';
 import { toUploadUrl, uploadDataUrl } from '../../../../utils/fileUpload.js';
+import { findPage, searchRegex } from '../../../../utils/paginate.js';
 import { env } from '../../../../config/env.js';
 import { invalidateCachedValue } from '../../../../utils/cache.js';
 import { createDefaultAdminState } from '../data/defaultAdminState.js';
@@ -8765,7 +8766,7 @@ export const deleteSetPrice = async (id, currentAdmin = null) => {
   return true;
 };
 
-export const listOwners = async (queryArgs = {}, currentAdmin = null) => {
+export const listOwners = async (queryArgs = {}, currentAdmin = null, { paged = false } = {}) => {
   await ensureFleetOwnersSeeded();
   if (currentAdmin) {
     assertAdminPermission(currentAdmin, 'owners.view', 'owners');
@@ -8778,15 +8779,16 @@ export const listOwners = async (queryArgs = {}, currentAdmin = null) => {
     query.$or = [{ name: regex }, { mobile: regex }, { email: regex }, { company_name: regex }];
   }
 
-  const owners = await Owner.find(query)
-    .populate(
-      'service_location_id',
-      'legacy_id company_key name service_location_name translation_dataset currency_name currency_code currency_symbol currency_pointer timezone country active createdAt updatedAt',
-    )
-    .sort({ createdAt: -1 })
-    .lean();
+  const { results, paginator } = await findPage(Owner, query, paged ? queryArgs : {}, (find) =>
+    find
+      .populate(
+        'service_location_id',
+        'legacy_id company_key name service_location_name translation_dataset currency_name currency_code currency_symbol currency_pointer timezone country active createdAt updatedAt',
+      )
+      .lean());
 
-  return owners.map(serializeOwner);
+  const owners = results.map(serializeOwner);
+  return paged ? { results: owners, paginator } : owners;
 };
 
 export const approveOwnerSignupFromDriver = async (driverId) => {
@@ -9208,13 +9210,25 @@ export const deleteOwner = async (id) => {
   return true;
 };
 
-export const listOwnerBookings = async () => {
-  const items = await OwnerBooking.find()
-    .populate('owner_id', 'full_name name email mobile')
-    .sort({ createdAt: -1 })
-    .lean();
+export const listOwnerBookings = async (queryArgs = {}) => {
+  const filter = {};
+  const search = searchRegex(queryArgs.search);
+  if (search) {
+    const owners = await Owner.find({ name: search }).select('_id').lean();
+    filter.$or = [
+      { booking_reference: search },
+      { customer_name: search },
+      { customer_phone: search },
+      { pickup_location: search },
+      { dropoff_location: search },
+      { owner_id: { $in: owners.map((owner) => owner._id) } },
+    ];
+  }
 
-  return items.map(serializeOwnerBooking);
+  const { results, paginator } = await findPage(OwnerBooking, filter, queryArgs, (find) =>
+    find.populate('owner_id', 'full_name name email mobile').lean());
+
+  return { results: results.map(serializeOwnerBooking), paginator };
 };
 
 export const createOwnerBooking = async (payload) => {
@@ -9975,7 +9989,11 @@ export const getOverallEarnings = async () => (await getDashboardData()).overall
 export const getTodayEarnings = async () => (await getDashboardData()).todayEarnings;
 export const getCancelChart = async () => (await getDashboardData()).cancelChart;
 
-export const listWithdrawals = async () => WithdrawalRequest.find().populate('driver_id owner_id').sort({ createdAt: -1 }).lean();
+export const listWithdrawals = async (queryArgs = {}) => {
+  const filter = {};
+  if (queryArgs.type === 'owner') filter.owner_id = { $ne: null };
+  return findPage(WithdrawalRequest, filter, queryArgs, (find) => find.populate('driver_id owner_id').lean());
+};
 
 export const listZones = async (currentAdmin = null) => {
   if (currentAdmin) {

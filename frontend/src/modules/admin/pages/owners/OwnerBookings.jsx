@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Edit2, Loader2, Plus, Save, Search, Trash2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { adminService } from '../../services/adminService';
 import AdminPageHeader from '../../components/ui/AdminPageHeader';
+import Pager, { usePagedList } from '../../components/Pager';
 
 const MotionDiv = motion.div;
 
@@ -24,23 +25,22 @@ const defaultFormData = {
 
 const OwnerBookings = () => {
   const [view, setView] = useState('list');
-  const [bookings, setBookings] = useState([]);
   const [owners, setOwners] = useState([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
+  const {
+    rows: bookings, setRows: setBookings, paginator, page, setPage, reload: reloadBookings,
+  } = usePagedList(adminService.getOwnerBookings, { search: searchTerm.trim() });
   const [editingId, setEditingId] = useState(null);
   const [formData, setFormData] = useState(defaultFormData);
 
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [bookingsRes, ownersRes] = await Promise.all([
-        adminService.getOwnerBookings(),
-        adminService.getOwners(),
-      ]);
+      reloadBookings();
+      const ownersRes = await adminService.getOwners();
 
-      setBookings(bookingsRes?.data?.results || bookingsRes?.results || []);
       setOwners(ownersRes?.data?.results || ownersRes?.results || []);
     } catch (error) {
       console.error('Failed to fetch owner bookings:', error);
@@ -58,24 +58,7 @@ const OwnerBookings = () => {
     setFormData(defaultFormData);
   };
 
-  const filteredBookings = useMemo(() => {
-    const query = searchTerm.trim().toLowerCase();
-    if (!query) return bookings;
-
-    return bookings.filter((item) =>
-      [
-        item.booking_reference,
-        item.customer_name,
-        item.customer_phone,
-        item.owner_id?.name,
-        item.pickup_location,
-        item.dropoff_location,
-        item.booking_status,
-      ]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(query)),
-    );
-  }, [bookings, searchTerm]);
+  const filteredBookings = bookings;
 
   const handleEdit = (booking) => {
     setEditingId(booking._id || booking.id);
@@ -132,6 +115,7 @@ const OwnerBookings = () => {
       const response = await adminService.deleteOwnerBooking(id);
       if (response?.success) {
         setBookings((prev) => prev.filter((item) => (item._id || item.id) !== id));
+        reloadBookings();
       }
     } catch (error) {
       console.error('Failed to delete owner booking:', error);
@@ -186,6 +170,7 @@ const OwnerBookings = () => {
                     <Loader2 className="animate-spin text-slate-400" size={30} />
                   </div>
                 ) : filteredBookings.length > 0 ? (
+                  <>
                   <div className="overflow-x-auto">
                     <table className="w-full min-w-[1100px] border-collapse">
                       <thead>
@@ -225,6 +210,8 @@ const OwnerBookings = () => {
                       </tbody>
                     </table>
                   </div>
+                  <Pager paginator={paginator} page={page} setPage={setPage} />
+                  </>
                 ) : (
                   <div className="rounded-[28px] border border-dashed border-slate-200 bg-white px-8 py-16 text-center">
                     <h3 className="text-lg font-black text-slate-900">No Bookings Yet</h3>

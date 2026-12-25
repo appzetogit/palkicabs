@@ -86,7 +86,7 @@ const MainDashboard = () => {
 
   useEffect(() => {
     fetchData();
-    const interval = setInterval(() => fetchData(true), DASHBOARD_REFRESH_INTERVAL_MS);
+    const interval = setInterval(() => { if (!document.hidden) fetchData(true); }, DASHBOARD_REFRESH_INTERVAL_MS);
     return () => clearInterval(interval);
   }, []);
 

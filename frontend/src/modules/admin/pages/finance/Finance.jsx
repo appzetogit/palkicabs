@@ -17,35 +17,19 @@ import {
 } from 'lucide-react';
 
 import { adminService } from '../../services/adminService';
+import Pager, { usePagedList } from '../../components/Pager';
 
 const Finance = () => {
-  const [settlements, setSettlements] = React.useState([]);
-  const [isLoading, setIsLoading] = React.useState(true);
 
-  React.useEffect(() => {
-    const fetchFinance = async () => {
-      try {
-        const response = await adminService.getWithdrawals();
-        const results = response?.data?.results || [];
-        
-        const mapped = results.map(w => ({
-          id: w.transactionId || `#WTH${Math.floor(Math.random()*1000)}`,
-          driver: w.driver_id?.name || 'Unknown Driver',
-          amount: `₹${w.amount || 0}`,
-          method: w.payment_method || 'Bank Transfer',
-          status: w.status ? w.status.charAt(0).toUpperCase() + w.status.slice(1) : 'Pending',
-          date: w.createdAt ? new Date(w.createdAt).toLocaleDateString() : 'N/A'
-        }));
-        
-        setSettlements(mapped);
-      } catch (error) {
-        console.error('Failed to load withdrawals', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchFinance();
-  }, []);
+  const { rows, paginator, page, setPage } = usePagedList(adminService.getWithdrawals);
+  const settlements = rows.map((w) => ({
+    id: w.transactionId || `#WTH-${String(w._id).slice(-6)}`,
+    driver: w.driver_id?.name || 'Unknown Driver',
+    amount: `₹${w.amount || 0}`,
+    method: w.payment_method || 'Bank Transfer',
+    status: w.status ? w.status.charAt(0).toUpperCase() + w.status.slice(1) : 'Pending',
+    date: w.createdAt ? new Date(w.createdAt).toLocaleDateString() : 'N/A',
+  }));
 
 
   return (
@@ -196,6 +180,7 @@ const Finance = () => {
                ))}
             </tbody>
          </table>
+            <Pager paginator={paginator} page={page} setPage={setPage} />
       </div>
     </div>
   );

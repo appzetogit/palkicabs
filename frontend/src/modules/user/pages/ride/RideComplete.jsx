@@ -194,7 +194,7 @@ const RideComplete = () => {
 
     hydrateCompletedRide();
     const refreshTimer = window.setInterval(() => {
-      hydrateCompletedRide();
+      if (!document.hidden) hydrateCompletedRide();
     }, 5000);
 
     return () => {
