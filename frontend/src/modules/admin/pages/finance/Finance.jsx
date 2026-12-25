@@ -16,6 +16,7 @@ import {
   ShieldCheck
 } from 'lucide-react';
 
+import { useNavigate } from 'react-router-dom';
 import { adminService } from '../../services/adminService';
 import Pager, { usePagedList } from '../../components/Pager';
 
@@ -23,6 +24,7 @@ const Finance = () => {
 
   const { rows, paginator, page, setPage } = usePagedList(adminService.getWithdrawals);
   const [dashboard, setDashboard] = useState(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     adminService.getDashboardData()
@@ -62,10 +64,10 @@ const Finance = () => {
           <p className="text-gray-400 font-bold text-[11px] mt-1 uppercase tracking-widest leading-none">Net Revenue, Commissions & Payouts</p>
         </div>
         <div className="flex items-center gap-3">
-           <button className="bg-gray-50 border border-gray-200 text-gray-600 px-4 py-2 rounded-lg text-[13px] font-bold hover:bg-gray-100 flex items-center gap-2">
+           <button type="button" onClick={() => navigate('/admin/reports/finance')} className="bg-gray-50 border border-gray-200 text-gray-600 px-4 py-2 rounded-lg text-[13px] font-bold hover:bg-gray-100 flex items-center gap-2">
              <Download size={16} /> Tax Reports
            </button>
-           <button className="bg-black text-white px-4 py-2 rounded-lg text-[13px] font-bold hover:opacity-80 flex items-center gap-2">
+           <button type="button" onClick={() => navigate('/admin/drivers/wallet/withdrawals')} className="bg-black text-white px-4 py-2 rounded-lg text-[13px] font-bold hover:opacity-80 flex items-center gap-2">
              <Wallet size={16} /> Process Payouts
            </button>
         </div>
@@ -135,7 +137,7 @@ const Finance = () => {
       <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
          <div className="p-6 border-b border-gray-50 flex items-center justify-between">
             <h3 className="text-lg font-bold text-gray-900">Recent Settlements</h3>
-            <button className="text-[11px] font-black text-primary uppercase tracking-widest hover:underline">Full Statement</button>
+            <button type="button" onClick={() => navigate('/admin/reports/finance')} className="text-[11px] font-black text-primary uppercase tracking-widest hover:underline">Full Statement</button>
          </div>
          <table className="w-full text-left">
             <thead>
