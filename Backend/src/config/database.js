@@ -7,6 +7,8 @@ export const connectDatabase = async () => {
   const connection = await mongoose.connect(env.mongoUri, {
     autoIndex: env.nodeEnv !== 'production',
     dbName: env.mongoDbName,
+    // Keeps a few connections open: opening one to Atlas costs far more than a query.
+    minPoolSize: 5,
   });
 
   const { host, name } = connection.connection;

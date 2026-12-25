@@ -412,27 +412,29 @@ export const listSupportConversations = async ({ role, id }) => {
           ],
         };
 
-  const messages = await SupportChatMessage.find(query)
-    .sort({ createdAt: -1 })
-    .lean();
+  // The database keeps only the newest message and the unread count of each
+  // sender/receiver pair, instead of sending every message ever written.
+  const groups = await SupportChatMessage.aggregate([
+    { $match: query },
+    { $sort: { createdAt: -1 } },
+    {
+      $group: {
+        _id: { key: '$conversationKey', from: '$senderRole', fromId: '$senderId', to: '$receiverRole', toId: '$receiverId' },
+        latest: { $first: '$$ROOT' },
+        unread: { $sum: { $cond: [{ $and: [{ $eq: ['$receiverRole', normalizedRole] }, { $not: ['$readAt'] }] }, 1, 0] } },
+      },
+    },
+    { $sort: { 'latest.createdAt': -1 } },
+  ]).allowDiskUse(true);
 
   const grouped = new Map();
 
-  for (const message of messages) {
-    const canonicalKey = buildSupportConversationKeyFromMessage(message);
-    const current = grouped.get(canonicalKey);
-
-    if (!current) {
-      grouped.set(canonicalKey, {
-        latest: message,
-        unreadCount: 0,
-      });
+  for (const { latest, unread } of groups) {
+    const canonicalKey = buildSupportConversationKeyFromMessage(latest);
+    if (!grouped.has(canonicalKey)) {
+      grouped.set(canonicalKey, { latest, unreadCount: 0 });
     }
-
-    if (message.receiverRole === normalizedRole && !message.readAt) {
-      const existing = grouped.get(canonicalKey);
-      existing.unreadCount += 1;
-    }
+    grouped.get(canonicalKey).unreadCount += unread;
   }
 
   if (normalizedRole !== 'admin' && grouped.size === 0) {

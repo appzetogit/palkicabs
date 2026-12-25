@@ -1,14 +1,14 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { 
   IndianRupee, 
-  TrendingUp, 
+  
   TrendingDown, 
   Download, 
   Search, 
   Filter, 
   MoreHorizontal, 
   CheckCircle2, 
-  Clock, 
+  
   AlertCircle,
   Briefcase,
   BarChart4,
@@ -22,6 +22,27 @@ import Pager, { usePagedList } from '../../components/Pager';
 const Finance = () => {
 
   const { rows, paginator, page, setPage } = usePagedList(adminService.getWithdrawals);
+  const [dashboard, setDashboard] = useState(null);
+
+  useEffect(() => {
+    adminService.getDashboardData()
+      .then((response) => setDashboard(response?.data || null))
+      .catch((error) => console.error('Failed to load finance totals', error));
+  }, []);
+
+  const totals = dashboard?.overallEarnings;
+  const pending = dashboard?.pendingPayouts;
+  // A dash until the figures arrive: an invented or zero amount would be read as real.
+  const rupees = (value) => (value === undefined ? '—' : `₹${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`);
+  const share = (part) => (totals?.total ? Math.round((part / totals.total) * 100) : 0);
+  const chart = totals?.chart || [];
+  const chartMax = Math.max(1, ...chart.map((month) => month.amount));
+  const cards = [
+    { label: 'Total Ride Value', value: rupees(totals?.total), note: 'All completed rides' },
+    { label: 'Platform Commission', value: rupees(totals?.admin_commission), note: `${share(totals?.admin_commission)}% of ride value` },
+    { label: 'Driver Earnings', value: rupees(totals?.driver_earnings), note: `${share(totals?.driver_earnings)}% of ride value` },
+    { label: 'Pending Payouts', value: rupees(pending?.amount), note: `${pending?.count ?? 0} requests unprocessed` },
+  ];
   const settlements = rows.map((w) => ({
     id: w.transactionId || `#WTH-${String(w._id).slice(-6)}`,
     driver: w.driver_id?.name || 'Unknown Driver',
@@ -52,34 +73,13 @@ const Finance = () => {
 
       {/* Financial Overview Cards */}
       <div className="grid grid-cols-4 gap-6">
-         <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Total Net Revenue</p>
-            <p className="text-3xl font-black text-gray-900 mt-2 tracking-tight">₹12.4L</p>
-            <div className="flex items-center gap-1 text-green-500 text-[11px] font-bold mt-2">
-               <TrendingUp size={14} /> +12.4% <span className="text-gray-300">vs last month</span>
+         {cards.map((card) => (
+            <div key={card.label} className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
+               <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">{card.label}</p>
+               <p className="text-3xl font-black text-gray-900 mt-2 tracking-tight">{card.value}</p>
+               <p className="text-[11px] font-bold text-gray-400 mt-2">{card.note}</p>
             </div>
-         </div>
-         <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Platform Commission</p>
-            <p className="text-3xl font-black text-gray-900 mt-2 tracking-tight">₹2.8L</p>
-            <div className="flex items-center gap-1 text-green-500 text-[11px] font-bold mt-2">
-               <TrendingUp size={14} /> +5.2% <span className="text-gray-300">avg 15%</span>
-            </div>
-         </div>
-         <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Driver Earnings</p>
-            <p className="text-3xl font-black text-gray-900 mt-2 tracking-tight">₹9.6L</p>
-            <div className="flex items-center gap-1 text-blue-500 text-[11px] font-bold mt-2 font-black">
-               84.2% <span className="text-gray-300 font-bold ml-1">of GTV</span>
-            </div>
-         </div>
-         <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
-            <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Pending Payouts</p>
-            <p className="text-3xl font-black text-primary mt-2 tracking-tight">₹42.5k</p>
-            <div className="flex items-center gap-1 text-orange-500 text-[11px] font-bold mt-2">
-               <Clock size={14} /> 12 Requests <span className="text-gray-300 ml-1">unprocessed</span>
-            </div>
-         </div>
+         ))}
       </div>
 
       <div className="grid grid-cols-3 gap-8">
@@ -89,20 +89,17 @@ const Finance = () => {
                <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
                   <BarChart4 size={20} className="text-primary" /> Revenue Trending
                </h3>
-               <div className="flex gap-2">
-                  <button className="bg-gray-50 text-[11px] font-bold px-3 py-1 rounded-lg">30 Days</button>
-                  <button className="text-[11px] font-bold px-3 py-1 rounded-lg">90 Days</button>
-               </div>
+               <span className="text-[11px] font-bold text-gray-400">Last 4 months</span>
             </div>
-            {/* Visual Placeholder for a Chart */}
             <div className="h-64 w-full flex items-end gap-3 px-4">
-               {[40, 60, 45, 90, 65, 80, 50, 70, 85, 40, 55, 95].map((h, i) => (
-                  <div key={i} className="flex-1 flex flex-col items-center gap-2 group">
-                     <div 
-                        className={`w-full rounded-t-lg transition-all cursor-pointer ${i === 11 ? 'bg-primary' : 'bg-gray-100 hover:bg-gray-200'}`} 
-                        style={{ height: `${h}%` }}
+               {chart.map((month, i) => (
+                  <div key={month.label} className="flex-1 h-full flex flex-col items-center justify-end gap-2" title={rupees(month.amount)}>
+                     <span className="text-[10px] font-bold text-gray-500">{rupees(month.amount)}</span>
+                     <div
+                        className={`w-full rounded-t-lg ${i === chart.length - 1 ? 'bg-primary' : 'bg-gray-200'}`}
+                        style={{ height: `${(month.amount / chartMax) * 80}%` }}
                      ></div>
-                     <span className="text-[9px] font-bold text-gray-400 uppercase tracking-tighter">{['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][i]}</span>
+                     <span className="text-[9px] font-bold text-gray-400 uppercase tracking-tighter">{month.label}</span>
                   </div>
                ))}
             </div>
@@ -112,13 +109,12 @@ const Finance = () => {
          <div className="bg-white rounded-2xl border border-gray-100 p-8 shadow-sm flex flex-col justify-between">
             <div>
                <h3 className="text-lg font-bold text-gray-900 mb-6 flex items-center gap-2">
-                 <ShieldCheck size={20} className="text-green-500" /> Settlement Quality
+                 <ShieldCheck size={20} className="text-green-500" /> Ride Payments
                </h3>
                <div className="space-y-6">
                   {[
-                    { label: 'UPI Instant', value: 82, color: 'bg-primary' },
-                    { label: 'Bank Transfer', value: 15, color: 'bg-blue-500' },
-                    { label: 'Cash Remittance', value: 3, color: 'bg-orange-500' },
+                    { label: 'Cash', value: share(totals?.by_cash), color: 'bg-orange-500' },
+                    { label: 'Online', value: share(totals?.by_card), color: 'bg-primary' },
                   ].map((chan, i) => (
                     <div key={i} className="space-y-2">
                        <div className="flex justify-between text-[11px] font-bold">
@@ -131,9 +127,6 @@ const Finance = () => {
                     </div>
                   ))}
                </div>
-            </div>
-            <div className="mt-8 p-4 bg-gray-50 rounded-xl border border-gray-100 border-dashed">
-               <p className="text-[10px] font-bold text-gray-500 uppercase leading-relaxed">System Health: All financial gateways are operational. Next batch settlement in 4h 22m.</p>
             </div>
          </div>
       </div>
