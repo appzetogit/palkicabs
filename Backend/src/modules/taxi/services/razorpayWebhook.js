@@ -58,14 +58,23 @@ const applyCapturedPayment = async (payment) => {
   const { id: paymentId, order_id: orderId } = payment;
   if (!paymentId || !orderId) return;
   const { keyId, keySecret } = await resolveConfiguredGatewayCredentials('razor_pay');
-  const response = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}`, {
-    headers: { Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}` },
-  });
-  if (!response.ok) throw new Error(`Razorpay order fetch failed (${response.status})`);
-  const order = await response.json();
+  const get = async (path) => {
+    const response = await fetch(`https://api.razorpay.com/v1${path}`, {
+      headers: { Authorization: `Basic ${Buffer.from(`${keyId}:${keySecret}`).toString('base64')}` },
+    });
+    if (!response.ok) throw new Error(`Razorpay fetch failed (${response.status})`);
+    return response.json();
+  };
+  // A leaked webhook secret must not be enough to credit money: Razorpay itself has to agree.
+  const confirmed = await get(`/payments/${encodeURIComponent(paymentId)}`);
+  if (confirmed.status !== 'captured' || confirmed.order_id !== orderId) {
+    console.warn('[razorpay-webhook] payment not confirmed by Razorpay:', paymentId);
+    return;
+  }
+  const order = await get(`/orders/${encodeURIComponent(orderId)}`);
 
   // Payment-link payments carry the notes on the payment, checkout payments on the order.
-  const flow = pickFlow({ ...payment.notes, ...order.notes });
+  const flow = pickFlow({ ...confirmed.notes, ...order.notes });
   if (!flow?.sub) {
     console.warn('[razorpay-webhook] not handled, check by hand:', paymentId, orderId);
     return;
