@@ -332,8 +332,14 @@ export const configureTaxiSocketServer = async (httpServer) => {
           now - Number(previousDriverState.zoneResolvedAt || 0) >= DRIVER_ZONE_REFRESH_MAX_INTERVAL_MS;
         const zone = shouldRefreshZone
           ? await findZoneByPickup(normalizedCoords)
-          : (previousDriverState.zoneId ? { _id: previousDriverState.zoneId } : null);
+          : (previousDriverState.zoneId
+              ? {
+                  _id: previousDriverState.zoneId,
+                  service_location_id: previousDriverState.serviceLocationId || null,
+                }
+              : null);
         const nextZoneId = zone?._id ? String(zone._id) : null;
+        const nextServiceLocationId = zone?.service_location_id ? String(zone.service_location_id) : null;
         const shouldWriteDriverState = !Array.isArray(previousDriverState.coordinates) ||
           distanceFromPrevious >= DRIVER_LOCATION_WRITE_MIN_DISTANCE_METERS ||
           timeSincePreviousWrite >= DRIVER_LOCATION_WRITE_MAX_INTERVAL_MS ||
@@ -347,6 +353,7 @@ export const configureTaxiSocketServer = async (httpServer) => {
             location: toPoint(normalizedCoords, 'coordinates'),
             heading: resolvedHeading,
             zoneId: zone?._id || null,
+            ...(zone?.service_location_id ? { service_location_id: zone.service_location_id } : {}),
           });
 
           // Analytics only — never let this hold up the live-tracking path.
@@ -374,6 +381,7 @@ export const configureTaxiSocketServer = async (httpServer) => {
           coordinates: normalizedCoords,
           updatedAt: shouldWriteDriverState ? now : Number(previousDriverState.updatedAt || 0),
           zoneId: nextZoneId,
+          serviceLocationId: nextServiceLocationId || previousDriverState.serviceLocationId || null,
           zoneResolvedAt: shouldRefreshZone ? now : Number(previousDriverState.zoneResolvedAt || 0),
           socketId: socket.id,
           heading: resolvedHeading,

@@ -56,8 +56,10 @@ const SERVICE_STYLES = {
 };
 export const ServiceBadge = ({ row }) => {
   const key = row.serviceKey || (row.parcel ? 'parcel' : 'city');
-  const label = row.serviceLabel || (key === 'parcel' ? 'Parcel delivery' : 'City ride');
-  return <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold ring-1 ring-inset ${SERVICE_STYLES[key] || 'bg-gray-50 text-gray-600 ring-gray-200'}`}>{label}</span>;
+  const rawLabel = row.serviceLabel || (key === 'parcel' ? 'Parcel delivery' : 'City ride');
+  const tripType = String(row.intercity?.tripType || row.tripType || '').toLowerCase();
+  const suffix = tripType === 'round_trip' ? ' · Round trip' : tripType === 'one_way' ? ' · One way' : '';
+  return <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold ring-1 ring-inset ${SERVICE_STYLES[key] || 'bg-gray-50 text-gray-600 ring-gray-200'}`}>{rawLabel}{suffix}</span>;
 };
 
 export const BookingCell = ({ row }) => (
@@ -238,8 +240,16 @@ export const BookingDetailsDrawer = ({ booking, onClose }) => {
   const link = mapsLink(b.pickupLocation, b.dropLocation);
   const steps = [
     ['Requested', t.requestedAt], ['Driver accepted', t.acceptedAt], ['Driver arrived', t.arrivedAt],
-    ['Trip started', t.startedAt], ['Completed', t.completedAt], ['Cancelled', t.cancelledAt],
+    ['Trip started', t.startedAt], ['Reached destination', t.reachedDestinationAt],
+    ['Return started', t.returnStartedAt], ['Completed', t.completedAt], ['Cancelled', t.cancelledAt],
   ].filter(([, v]) => v);
+  const ic = b.intercity || {};
+  const hasIntercityInfo = Boolean(b.scheduledAt || ic.tripType || ic.travelDate || ic.returnDate);
+  const tripTypeLabel = String(ic.tripType || '').toLowerCase() === 'round_trip'
+    ? 'Round Trip'
+    : String(ic.tripType || '').toLowerCase() === 'one_way'
+      ? 'One Way'
+      : '--';
   const photos = [...(b.parcel?.photos || [])].map((p) => (typeof p === 'string' ? p : p?.url)).filter(Boolean);
   const proofs = [['Pickup proof', b.parcel?.pickupProof, b.parcel?.pickupProofAt], ['Delivery proof', b.parcel?.deliveryProof, b.parcel?.deliveryProofAt]].filter(([, u]) => u);
 
@@ -306,8 +316,22 @@ export const BookingDetailsDrawer = ({ booking, onClose }) => {
             </Section>
           ) : null}
 
+          {hasIntercityInfo ? (
+            <Section icon={Navigation} title="Schedule & Outstation">
+              <div className="grid grid-cols-2 gap-3">
+                {ic.tripType ? <KV label="Trip type">{tripTypeLabel}</KV> : null}
+                {b.scheduledAt ? <KV label="Scheduled pickup">{formatDateTime(b.scheduledAt)}</KV> : null}
+                {ic.returnDate ? <KV label="Return date">{formatDateTime(ic.returnDate)}</KV> : null}
+                {f.tripDays > 1 ? <KV label="Trip days">{`${f.tripDays} days`}</KV> : null}
+                {f.actualKm > 0 ? <KV label="Tracked GPS distance">{`${f.actualKm} km`}</KV> : null}
+              </div>
+            </Section>
+          ) : null}
+
           <Section icon={IndianRupee} title="Fare breakdown">
-            <Line label="Base fare" value={f.baseFare || f.totalFare - (f.waitingCharge + f.tollCharges + f.airportFee + f.platformFee) + f.promoDiscount} />
+            <Line label="Base fare" value={f.baseFare || f.totalFare - (f.waitingCharge + f.tollCharges + f.airportFee + f.platformFee + (f.driverAllowance || 0) + (f.extraDistanceFare || 0)) + f.promoDiscount} />
+            {f.driverAllowance ? <Line label={`Driver allowance (${f.tripDays || 1} ${(f.tripDays || 1) === 1 ? 'day' : 'days'})`} value={f.driverAllowance} /> : null}
+            {f.extraDistanceFare ? <Line label={`Extra distance (${f.extraDistanceKm || 0} km)`} value={f.extraDistanceFare} /> : null}
             {f.waitingCharge ? <Line label={`Waiting charge (${f.waitingMinutes} min)`} value={f.waitingCharge} /> : null}
             {f.tollCharges ? <Line label="Toll" value={f.tollCharges} /> : null}
             {f.airportFee ? <Line label="Airport fee" value={f.airportFee} /> : null}

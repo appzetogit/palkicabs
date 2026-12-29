@@ -371,6 +371,31 @@ const sortDriversByDispatchAnchorDistance = (drivers = [], pickupCoords) =>
     .sort((left, right) => left.distanceMeters - right.distanceMeters)
     .map(({ driver }) => driver);
 
+const isDriverReachableForDispatch = (driver = {}) => Boolean(
+  String(driver?.socketId || '').trim()
+  || String(driver?.fcmTokenMobile || '').trim()
+  || String(driver?.fcmTokenWeb || '').trim(),
+);
+
+export const prioritizeReachableDrivers = (drivers = []) => {
+  const list = Array.isArray(drivers) ? drivers : [];
+  const reachable = list.filter(isDriverReachableForDispatch);
+  const pool = reachable.length ? reachable : list;
+
+  // Keep nearest-first distance order within each tier while preferring live
+  // sockets over push-only (socketId: null) drivers so Wave #1 lands instantly.
+  const withSocket = [];
+  const pushOnly = [];
+  for (const driver of pool) {
+    if (String(driver?.socketId || '').trim()) {
+      withSocket.push(driver);
+    } else {
+      pushOnly.push(driver);
+    }
+  }
+  return [...withSocket, ...pushOnly];
+};
+
 const findDriversForZone = async ({
   zoneId,
   serviceLocationId,
@@ -381,6 +406,7 @@ const findDriversForZone = async ({
   vehicleTypeKeys,
   excludeDriverIds = [],
   strictZoneOnly = false,
+  preferReachable = false,
 }) => {
   const excludedObjectIds = normalizeExcludedDriverObjectIds(excludeDriverIds);
   const subscriptionFilter = await buildSubscriptionDriverFilter();
@@ -400,7 +426,7 @@ const findDriversForZone = async ({
     ...(Object.keys(idConstraint).length ? { _id: idConstraint } : {}),
   };
   const selectedFields =
-    'name phone socketId vehicleTypeId vehicleTypeIds vehicleType vehicleIconType vehicleNumber vehicleColor vehicleMake vehicleModel rating location zoneId service_location_id isOnline isOnRide routeBooking';
+    'name phone socketId fcmTokenMobile fcmTokenWeb vehicleTypeId vehicleTypeIds vehicleType vehicleIconType vehicleNumber vehicleColor vehicleMake vehicleModel rating location zoneId service_location_id isOnline isOnRide routeBooking updatedAt';
 
   const [liveLocationDrivers, routeBookingDrivers] = await Promise.all([
     Driver.find({
@@ -421,12 +447,18 @@ const findDriversForZone = async ({
       .select(selectedFields),
   ]);
 
-  return sortDriversByDispatchAnchorDistance(
+  const sortedByDistance = sortDriversByDispatchAnchorDistance(
     [...liveLocationDrivers, ...routeBookingDrivers].filter(
       (driver, index, items) => items.findIndex((item) => String(item._id) === String(driver._id)) === index,
     ),
     coordinates,
-  ).slice(0, limit);
+  );
+
+  const ordered = preferReachable
+    ? prioritizeReachableDrivers(sortedByDistance)
+    : sortedByDistance;
+
+  return ordered.slice(0, limit);
 };
 
 export const matchDrivers = async (pickupCoords, options = {}) => {
@@ -440,6 +472,7 @@ export const matchDrivers = async (pickupCoords, options = {}) => {
     excludeDriverIds = [],
     allowCrossZoneFallback = true,
     strictZoneOnly = false,
+    preferReachable = false,
   } = options;
   const normalizedVehicleTypeIds = normalizeVehicleTypeIds(vehicleTypeIds, vehicleTypeId);
   const allowedVehicles = normalizedVehicleTypeIds.length
@@ -452,10 +485,13 @@ export const matchDrivers = async (pickupCoords, options = {}) => {
   // Polygon containment is enforced by `isDriverWithinMatchedZone`, so avoid
   // shrinking `effectiveMaxDistance` down to the nearest border distance.
   const effectiveMaxDistance = Math.max(1, Math.round(maxDistance));
+  // When a zone polygon matched, `zoneId` already scopes the city — don't exclude
+  // nearby drivers in that zone whose `service_location_id` is stale ("India").
+  const zoneScopedServiceLocationId = zone?._id ? null : serviceLocationId;
 
   let drivers = await findDriversForZone({
     zoneId: zone?._id || null,
-    serviceLocationId,
+    serviceLocationId: zoneScopedServiceLocationId,
     coordinates,
     effectiveMaxDistance,
     limit,
@@ -463,6 +499,7 @@ export const matchDrivers = async (pickupCoords, options = {}) => {
     vehicleTypeKeys,
     excludeDriverIds,
     strictZoneOnly,
+    preferReachable,
   });
   drivers = filterDriversForMatchedZone({
     drivers,
@@ -487,6 +524,7 @@ export const matchDrivers = async (pickupCoords, options = {}) => {
       vehicleTypeKeys,
       excludeDriverIds,
       strictZoneOnly,
+      preferReachable,
     });
     drivers = filterDriversForMatchedZone({
       drivers,

@@ -198,6 +198,14 @@ const setPriceSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    outstation_min_km_per_day: {
+      type: Number,
+      default: 0,
+    },
+    outstation_driver_allowance_per_day: {
+      type: Number,
+      default: 0,
+    },
     free_waiting_before: {
       type: Number,
       default: null,

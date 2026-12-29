@@ -409,6 +409,7 @@ export const listMyRides = async (req, res) => {
     limit: req.query.limit,
     page: req.query.page,
     category: req.query.category,
+    status: req.query.status,
   });
 
   res.json({
@@ -473,8 +474,16 @@ export const updateRideStatus = async (req, res) => {
 
   const nextStatus = String(req.body.status || '').trim().toLowerCase();
 
-  if (![RIDE_LIVE_STATUS.ACCEPTED, RIDE_LIVE_STATUS.ARRIVING, RIDE_LIVE_STATUS.STARTED, RIDE_LIVE_STATUS.ARRIVED, RIDE_LIVE_STATUS.COMPLETED].includes(nextStatus)) {
-    throw new ApiError(400, 'status must be accepted, arriving, started, arrived, or completed');
+  if (![
+    RIDE_LIVE_STATUS.ACCEPTED,
+    RIDE_LIVE_STATUS.ARRIVING,
+    RIDE_LIVE_STATUS.STARTED,
+    RIDE_LIVE_STATUS.REACHED_DESTINATION,
+    RIDE_LIVE_STATUS.RETURN_STARTED,
+    RIDE_LIVE_STATUS.ARRIVED,
+    RIDE_LIVE_STATUS.COMPLETED,
+  ].includes(nextStatus)) {
+    throw new ApiError(400, 'status must be accepted, arriving, started, reached_destination, return_started, arrived, or completed');
   }
 
   const ride = await updateRideLifecycle({
@@ -497,7 +506,12 @@ export const updateRideStatus = async (req, res) => {
         acceptedAt: populatedRide.acceptedAt,
         arrivedAt: populatedRide.arrivedAt,
         startedAt: populatedRide.startedAt,
+        reachedDestinationAt: populatedRide.reachedDestinationAt || null,
+        returnStartedAt: populatedRide.returnStartedAt || null,
         completedAt: populatedRide.completedAt,
+        fare: populatedRide.fare,
+        actualDistanceMeters: Number(populatedRide.actualDistanceMeters || 0),
+        outstationSettlement: populatedRide.outstationSettlement || null,
       };
       const room = getRideRoom(populatedRide._id);
       
@@ -1343,10 +1357,11 @@ export const cancelRide = async (req, res) => {
 };
 
 export const listAvailableDrivers = async (req, res) => {
-  const { vehicleTypeId, lat, lng, maxDistance, limit = 30, service_location_id, transport_type } = req.query;
+  const { vehicleTypeId, lat, lng, maxDistance, limit = 30, service_location_id, transport_type, allTypes } = req.query;
   const latitude = Number(lat);
   const longitude = Number(lng);
   const distance = Number(maxDistance);
+  const includeAllTypes = ['1', 'true', 'yes'].includes(String(allTypes || '').toLowerCase());
 
   // Optional on purpose: a specific vehicle type narrows the search (the
   // fare/ETA screen asks "how far is the closest Sedan"), but the map's
@@ -1369,11 +1384,10 @@ export const listAvailableDrivers = async (req, res) => {
       ? new mongoose.Types.ObjectId(service_location_id)
       : null;
 
-  // Two callers, two meanings. With a vehicle type this is the fare screen
-  // asking how far the closest Sedan is, and it needs the full search range or
-  // it reports no driver at all. Without one it is the map's ambient markers,
-  // and the admin decides how wide "around me" is - the client wants one km,
-  // so a driver eight km away no longer appears beside the rider's pin.
+  // Two callers, two meanings. With a vehicle type (or `allTypes=1` for batch
+  // ETA lookup across all vehicles) this is the fare screen asking how far the
+  // closest driver is, and it needs the full search range. Without either it is
+  // the map's ambient markers, and the admin decides how wide "around me" is.
   const transportSettings = await getTransportRideSettings();
   const markerRadiusMeters = Math.max(
     100,
@@ -1382,8 +1396,10 @@ export const listAvailableDrivers = async (req, res) => {
   const requestedDistance = Number.isFinite(distance) && distance > 0 ? Math.min(distance, 25000) : 25000;
 
   const matchOptions = {
-    maxDistance: vehicleTypeId ? requestedDistance : Math.min(requestedDistance, markerRadiusMeters),
-    limit: Math.min(Number(limit) || 30, 50),
+    maxDistance: (vehicleTypeId || includeAllTypes)
+      ? requestedDistance
+      : Math.min(requestedDistance, markerRadiusMeters),
+    limit: Math.min(Number(limit) || (includeAllTypes ? 60 : 30), includeAllTypes ? 100 : 50),
     ...(vehicleTypeId ? { vehicleTypeId } : {}),
   };
 
@@ -1401,14 +1417,27 @@ export const listAvailableDrivers = async (req, res) => {
 
   const { drivers } = matchResult;
 
+  const closestEtaByVehicle = {};
   const enrichedDrivers = drivers.map((driver) => {
     const distanceMeters = calculateDistanceMeters([longitude, latitude], driver.location?.coordinates || []);
     const etaMinutes = estimateEtaMinutes(distanceMeters);
+    const typeIds = [
+      driver.vehicleTypeId,
+      ...(Array.isArray(driver.vehicleTypeIds) ? driver.vehicleTypeIds : []),
+    ];
+    for (const rawId of typeIds) {
+      const id = rawId ? String(rawId).trim() : '';
+      if (!id) continue;
+      if (closestEtaByVehicle[id] === undefined || etaMinutes < closestEtaByVehicle[id]) {
+        closestEtaByVehicle[id] = etaMinutes;
+      }
+    }
 
     return {
       id: driver._id,
       name: driver.name,
       vehicleTypeId: driver.vehicleTypeId,
+      vehicleTypeIds: driver.vehicleTypeIds,
       vehicleType: driver.vehicleType,
       vehicleIconType: driver.vehicleIconType,
       vehicleNumber: driver.vehicleNumber,
@@ -1435,6 +1464,7 @@ export const listAvailableDrivers = async (req, res) => {
       totalDrivers: enrichedDrivers.length,
       closestDriverDistanceMeters: closestDriver?.distanceMeters ?? null,
       closestDriverEtaMinutes: closestDriver?.etaMinutes ?? null,
+      closestEtaByVehicle,
       allowedPaymentMethods,
       drivers: enrichedDrivers,
     },

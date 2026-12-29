@@ -54,7 +54,8 @@ import {
   signAccessToken,
 } from "../services/authService.js";
 import { getDriverCancelStatus } from "../../services/driverCancelLimitService.js";
-import { cancelScheduledRideByDriver, emitToDriver } from "../../services/dispatchService.js";
+import { cancelScheduledRideByDriver, emitToDriver, notifyRideAccepted } from "../../services/dispatchService.js";
+import { acceptRideAssignment, serializeRideRealtime } from "../../services/rideService.js";
 import { notifyLateAvailableDriver } from "../../services/dispatchService.js";
 import { findZoneByPickup } from "../services/locationService.js";
 import { listDriverServiceLocations } from "../services/serviceLocationService.js";
@@ -2843,6 +2844,7 @@ export const goOnline = async (req, res) => {
     {
       isOnline: true,
       zoneId: zone?._id || null,
+      ...(zone?.service_location_id ? { service_location_id: zone.service_location_id } : {}),
       ...(existingDriver.owner_id ? { 'wallet.isBlocked': false } : {}),
       location: toPoint(coordinates, "location"),
       onlineSelfie: nextOnlineSelfie,
@@ -3202,6 +3204,30 @@ export const getDriverScheduledRides = async (req, res) => {
         hasPrevPage: safePage > 1,
       },
     },
+  });
+};
+
+export const acceptDriverScheduledRide = async (req, res) => {
+  const rideId = toCleanString(req.params?.rideId);
+
+  if (!rideId) {
+    throw new ApiError(400, "Ride id is required");
+  }
+
+  const ride = await acceptRideAssignment({
+    rideId,
+    driverId: req.auth.sub,
+  });
+
+  await notifyRideAccepted(ride);
+  const populated = await Ride.findById(ride._id)
+    .populate("userId", "name phone profileImage")
+    .populate("driverId", "name phone profileImage vehicleType vehicleIconType vehicleNumber vehicleColor vehicleMake vehicleModel vehicleImage rating");
+
+  res.json({
+    success: true,
+    message: "Scheduled ride accepted successfully",
+    data: populated ? serializeRideRealtime(populated) : serializeRideRealtime(ride),
   });
 };
 

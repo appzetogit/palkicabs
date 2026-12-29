@@ -11,6 +11,8 @@ export const RIDE_LIVE_STATUS = Object.freeze({
   ACCEPTED: 'accepted',
   ARRIVING: 'arriving',
   STARTED: 'started',
+  REACHED_DESTINATION: 'reached_destination',
+  RETURN_STARTED: 'return_started',
   ARRIVED: 'arrived',
   COMPLETED: 'completed',
   CANCELLED: 'cancelled',

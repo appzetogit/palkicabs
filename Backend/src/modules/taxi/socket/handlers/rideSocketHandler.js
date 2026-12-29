@@ -52,6 +52,8 @@ const driverLifecycleStatuses = new Set([
   RIDE_LIVE_STATUS.ACCEPTED,
   RIDE_LIVE_STATUS.ARRIVING,
   RIDE_LIVE_STATUS.STARTED,
+  RIDE_LIVE_STATUS.REACHED_DESTINATION,
+  RIDE_LIVE_STATUS.RETURN_STARTED,
   RIDE_LIVE_STATUS.ARRIVED,
   RIDE_LIVE_STATUS.COMPLETED,
 ]);
@@ -328,7 +330,12 @@ export const registerRideSocketHandlers = ({ io, socket, onAsync }) => {
         acceptedAt: populatedRide.acceptedAt,
         arrivedAt: populatedRide.arrivedAt,
         startedAt: populatedRide.startedAt,
+        reachedDestinationAt: populatedRide.reachedDestinationAt || null,
+        returnStartedAt: populatedRide.returnStartedAt || null,
         completedAt: populatedRide.completedAt,
+        fare: populatedRide.fare,
+        actualDistanceMeters: Number(populatedRide.actualDistanceMeters || 0),
+        outstationSettlement: populatedRide.outstationSettlement || null,
       };
 
       io.to(getRideRoom(rideId)).emit(SOCKET_EVENTS.RIDE_STATUS_UPDATED, payload);

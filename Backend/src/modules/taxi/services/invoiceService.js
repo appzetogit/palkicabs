@@ -160,13 +160,25 @@ export const buildInvoiceModel = async ({ rideId }) => {
   const waiting = Math.max(0, num(ride.waitingCharge));
   const airportFee = Math.max(0, num(ride.trip_category?.airport_fee));
   const platformFee = Math.max(0, num(ride.pricingSnapshot?.rider_platform_fee));
+  const driverAllowance = Math.max(0, num(ride.outstationSettlement?.driverAllowance));
+  const extraDistanceFare = Math.max(0, num(ride.outstationSettlement?.extraDistanceFare));
   const discount = Math.max(0, num(ride.promo?.discount_amount));
   // Whatever is left of the total once the listed extras are taken out is the trip fare itself.
-  const tripFare = Math.max(0, Math.round((fare - tolls - waiting - airportFee - platformFee + discount) * 100) / 100);
-  const meters = ride.route?.distanceMeters ?? ride.estimatedDistanceMeters ?? null;
+  const tripFare = Math.max(0, Math.round((fare - tolls - waiting - airportFee - platformFee - driverAllowance - extraDistanceFare + discount) * 100) / 100);
+  const meters = (num(ride.actualDistanceMeters) > 0 && String(ride.intercity?.tripType || '').toLowerCase() === 'round_trip')
+    ? num(ride.actualDistanceMeters)
+    : (ride.estimatedDistanceMeters ?? ride.route?.distanceMeters ?? null);
   const category = String(ride.trip_category?.category || '').toLowerCase();
-  const service = ride.serviceType === 'parcel' ? 'Parcel delivery' : ride.serviceType === 'intercity' ? 'Intercity'
-    : category === 'airport' ? 'Airport transfer' : category === 'outstation' ? 'Outstation' : 'City ride';
+  const isRoundTrip = String(ride.intercity?.tripType || '').toLowerCase() === 'round_trip';
+  const service = ride.serviceType === 'parcel'
+    ? 'Parcel delivery'
+    : ride.serviceType === 'intercity'
+      ? (isRoundTrip ? 'Outstation (Round trip)' : 'Outstation (One way)')
+      : category === 'airport'
+        ? 'Airport transfer'
+        : category === 'outstation'
+          ? (isRoundTrip ? 'Outstation (Round trip)' : 'Outstation')
+          : 'City ride';
   const paid = describeRidePayment(ride);
 
   return {
@@ -188,7 +200,7 @@ export const buildInvoiceModel = async ({ rideId }) => {
       startedAt: ride.startedAt ? formatDateTime(ride.startedAt) : '',
       completedAt: ride.completedAt ? formatDateTime(ride.completedAt) : '',
       distance: meters ? `${(num(meters) / 1000).toFixed(1)} km` : '',
-      duration: ride.route?.durationMinutes ?? ride.estimatedDurationMinutes ? `${ride.route?.durationMinutes ?? ride.estimatedDurationMinutes} min` : '',
+      duration: ride.estimatedDurationMinutes ?? ride.route?.durationMinutes ? `${ride.estimatedDurationMinutes ?? ride.route?.durationMinutes} min` : '',
       paymentMethod: String(ride.paymentMethod || 'cash').trim(),
     },
     // How it was actually paid - a cash booking can be paid online at the end.
@@ -199,6 +211,8 @@ export const buildInvoiceModel = async ({ rideId }) => {
       tripFare,
       waiting: waiting > 0 ? { label: `Waiting charge${num(ride.waitingMinutes) ? ` (${num(ride.waitingMinutes)} min)` : ''}`, amount: waiting } : null,
       airportFee: airportFee > 0 ? { label: `Airport fee${ride.trip_category?.airport_name ? ` - ${ride.trip_category.airport_name}` : ''}`, amount: airportFee } : null,
+      driverAllowance: driverAllowance > 0 ? { label: `Driver allowance (${Math.max(1, num(ride.outstationSettlement?.tripDays) || 1)} ${Math.max(1, num(ride.outstationSettlement?.tripDays) || 1) === 1 ? 'day' : 'days'})`, amount: driverAllowance } : null,
+      extraDistance: extraDistanceFare > 0 ? { label: `Extra distance (${num(ride.outstationSettlement?.extraDistanceKm)} km)`, amount: extraDistanceFare } : null,
       platformFee: platformFee > 0 ? { label: 'Platform fee', amount: platformFee } : null,
       discount: discount > 0 ? { label: `Promo discount${ride.promo?.code ? ` (${ride.promo.code})` : ''}`, amount: discount } : null,
       tolls: tolls > 0
@@ -357,6 +371,8 @@ export const renderInvoicePdf = (model) =>
     };
 
     row('Trip Fare', model.fare.tripFare);
+    if (model.fare.driverAllowance) row(model.fare.driverAllowance.label, model.fare.driverAllowance.amount);
+    if (model.fare.extraDistance) row(model.fare.extraDistance.label, model.fare.extraDistance.amount);
     if (model.fare.waiting) row(model.fare.waiting.label, model.fare.waiting.amount);
     if (model.fare.airportFee) row(model.fare.airportFee.label, model.fare.airportFee.amount);
     for (const toll of model.fare.tolls || []) row(toll.label, toll.amount);

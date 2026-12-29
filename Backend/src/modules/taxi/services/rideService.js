@@ -440,6 +440,36 @@ const normalizeScheduledAt = (value) => {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 };
 
+const haversineDistanceMeters = (fromCoords = [], toCoords = []) => {
+  if (!Array.isArray(fromCoords) || !Array.isArray(toCoords) || fromCoords.length < 2 || toCoords.length < 2) {
+    return 0;
+  }
+  const [lng1, lat1] = fromCoords.map(Number);
+  const [lng2, lat2] = toCoords.map(Number);
+  if (![lat1, lng1, lat2, lng2].every(Number.isFinite)) {
+    return 0;
+  }
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 6371000 * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+};
+
+const computeRoundTripDays = (startValue, endValue) => {
+  const start = startValue ? new Date(startValue) : null;
+  const end = endValue ? new Date(endValue) : null;
+  if (!start || Number.isNaN(start.getTime()) || !end || Number.isNaN(end.getTime()) || end <= start) {
+    return 1;
+  }
+  const startDay = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const endDay = new Date(end.getFullYear(), end.getMonth(), end.getDate());
+  const diffDays = Math.round((endDay.getTime() - startDay.getTime()) / (24 * 60 * 60 * 1000)) + 1;
+  return Math.max(1, diffDays);
+};
+
 export const DRIVER_SCHEDULE_LOCK_WINDOW_MS = 30 * 60 * 1000;
 const DRIVER_SCHEDULE_MIN_DURATION_MINUTES = 30;
 const DRIVER_SCHEDULE_TURNOVER_BUFFER_MS = 15 * 60 * 1000;
@@ -1347,6 +1377,12 @@ export const createRideRecord = async ({
     free_waiting_after: Number(pricingRule?.free_waiting_after ?? 0),
     allowed_payment_methods: allowedPaymentMethods,
     rider_platform_fee: riderPlatformFee,
+    outstation_price_per_distance: Number(pricingRule?.outstation_price_per_distance ?? 0),
+    outstation_round_trip_price_per_distance: Number(pricingRule?.outstation_round_trip_price_per_distance ?? 0),
+    outstation_time_price: Number(pricingRule?.outstation_time_price ?? 0),
+    outstation_min_km_per_day: Number(pricingRule?.outstation_min_km_per_day ?? 0),
+    outstation_driver_allowance_per_day: Number(pricingRule?.outstation_driver_allowance_per_day ?? 0),
+    service_tax: Number(pricingRule?.service_tax ?? 0),
     resolvedAt: pricingRule ? new Date() : null,
   };
 
@@ -1447,12 +1483,36 @@ export const createRideRecord = async ({
 
   // Deliveries send neither figure, and a rider's estimate is only ever a
   // guess, so the routed values win where we have them.
-  const routedDistanceMeters = resolvedRoute?.distanceMeters > 0
+  const normalizedIntercity = normalizeIntercityPayload(intercity);
+  const isRoundTrip = isRoundTripValue(normalizedIntercity.tripType);
+  const legMultiplier = isRoundTrip ? 2 : 1;
+  const routedDistanceMeters = (resolvedRoute?.distanceMeters > 0
     ? resolvedRoute.distanceMeters
-    : safeEstimatedDistanceMeters;
-  const routedDurationMinutes = resolvedRoute?.durationMinutes > 0
+    : safeEstimatedDistanceMeters) * legMultiplier;
+  const routedDurationMinutes = (resolvedRoute?.durationMinutes > 0
     ? resolvedRoute.durationMinutes
-    : safeEstimatedDurationMinutes;
+    : safeEstimatedDurationMinutes) * legMultiplier;
+  const initialTripDays = isRoundTrip
+    ? computeRoundTripDays(normalizedScheduledAt || new Date(), normalizedIntercity.returnDate)
+    : 1;
+  const initialBilledKm = isRoundTrip
+    ? Math.round(Math.max(routedDistanceMeters / 1000, (pricingSnapshot.outstation_min_km_per_day || 0) * initialTripDays) * 10) / 10
+    : Math.round((routedDistanceMeters / 1000) * 10) / 10;
+  const initialDriverAllowance =
+    normalizedServiceType === 'intercity' && isRoundTrip
+      ? Math.round(((pricingSnapshot.outstation_driver_allowance_per_day || 0) * initialTripDays) * 100) / 100
+      : 0;
+  const initialOutstationSettlement =
+    normalizedServiceType === 'intercity' && isRoundTrip
+      ? {
+          tripDays: initialTripDays,
+          driverAllowance: initialDriverAllowance,
+          actualKm: 0,
+          billedKm: initialBilledKm,
+          extraDistanceKm: 0,
+          extraDistanceFare: 0,
+        }
+      : undefined;
   const routeDocument = resolvedRoute
     ? {
         polyline: resolvedRoute.polyline,
@@ -1496,11 +1556,12 @@ export const createRideRecord = async ({
       service_location_id: resolvedServiceLocationId,
       transport_type: normalizedTransportType,
       pricingSnapshot,
+      ...(initialOutstationSettlement ? { outstationSettlement: initialOutstationSettlement } : {}),
       surge: rideSurge,
       ...(rideTollCharges ? { tollCharges: rideTollCharges } : {}),
       trip_category: tripCategory,
       parcel: normalizeParcelPayload(parcel),
-      intercity: normalizeIntercityPayload(intercity),
+      intercity: normalizedIntercity,
       scheduledAt: normalizedScheduledAt,
       status: RIDE_STATUS.SEARCHING,
       liveStatus: RIDE_LIVE_STATUS.SEARCHING,
@@ -1561,11 +1622,12 @@ export const createRideRecord = async ({
             service_location_id: resolvedServiceLocationId,
             transport_type: normalizedTransportType,
             pricingSnapshot,
+            ...(initialOutstationSettlement ? { outstationSettlement: initialOutstationSettlement } : {}),
             surge: rideSurge,
             ...(rideTollCharges ? { tollCharges: rideTollCharges } : {}),
             trip_category: tripCategory,
             parcel: normalizeParcelPayload(parcel),
-            intercity: normalizeIntercityPayload(intercity),
+            intercity: normalizedIntercity,
             scheduledAt: normalizedScheduledAt,
             status: RIDE_STATUS.SEARCHING,
             liveStatus: RIDE_LIVE_STATUS.SEARCHING,
@@ -1735,6 +1797,8 @@ export const serializeRideRealtime = (ride) => ({
   otp: ride.otp || '',
   parcel: ride.deliveryId?.parcel || ride.parcel || null,
   intercity: ride.intercity || null,
+  actualDistanceMeters: Number(ride.actualDistanceMeters || 0),
+  outstationSettlement: ride.outstationSettlement || null,
   commissionAmount: ride.commissionAmount,
   driverEarnings: ride.driverEarnings,
   promo: ride.promo?.code ? ride.promo : null,
@@ -1765,6 +1829,8 @@ export const serializeRideRealtime = (ride) => ({
   acceptedAt: ride.acceptedAt,
   arrivedAt: ride.arrivedAt,
   startedAt: ride.startedAt,
+  reachedDestinationAt: ride.reachedDestinationAt || null,
+  returnStartedAt: ride.returnStartedAt || null,
   completedAt: ride.completedAt,
   feedback: ride.feedback || null,
   lastDriverLocation: ride.lastDriverLocation?.coordinates?.length
@@ -1826,7 +1892,16 @@ export const getActiveRideForIdentity = async ({ role, entityId }) => {
       .populate('userId', 'name phone profileImage')
       .populate('driverId', 'name phone profileImage vehicleType vehicleIconType vehicleNumber vehicleColor vehicleMake vehicleModel vehicleImage rating bankDetails.upiId bankDetails.qrCodeImage bankDetails.upiVerificationStatus bankDetails.upiVerifiedName');
 
-    return rides.find((ride) => !isRideScheduledForFuture(ride)) || null;
+    return rides.find((ride) =>
+      !isRideScheduledForFuture(ride) ||
+      [
+        RIDE_LIVE_STATUS.ARRIVING,
+        RIDE_LIVE_STATUS.STARTED,
+        RIDE_LIVE_STATUS.REACHED_DESTINATION,
+        RIDE_LIVE_STATUS.RETURN_STARTED,
+        RIDE_LIVE_STATUS.ARRIVED,
+      ].includes(ride.liveStatus)
+    ) || null;
   }
 
   return null;
@@ -1840,34 +1915,70 @@ export const listRideHistoryForIdentity = async ({ role, entityId, limit = 50, p
   const safeLimit = Math.min(Math.max(Number(limit) || 50, 1), Math.max(100, Number(maxLimit) || 100));
   const safePage = Math.max(Number(page) || 1, 1);
   const query = role === 'driver' ? { driverId: entityId } : { userId: entityId };
+  const andConditions = [];
   const normalizedCategory = String(category || 'all').trim().toLowerCase();
   const normalizedStatus = String(status || 'all').trim().toLowerCase();
+
   if (normalizedStatus === 'completed' || normalizedStatus === 'cancelled') {
     query.status = normalizedStatus;
+  } else if (normalizedStatus === 'upcoming') {
+    query.scheduledAt = { $ne: null };
+    query.status = { $in: [RIDE_STATUS.SEARCHING, RIDE_STATUS.ACCEPTED] };
+    query.liveStatus = {
+      $nin: [
+        RIDE_LIVE_STATUS.ARRIVING,
+        RIDE_LIVE_STATUS.ARRIVED,
+        RIDE_LIVE_STATUS.STARTED,
+        RIDE_LIVE_STATUS.REACHED_DESTINATION,
+        RIDE_LIVE_STATUS.RETURN_STARTED,
+        RIDE_LIVE_STATUS.COMPLETED,
+        RIDE_LIVE_STATUS.CANCELLED,
+      ],
+    };
+  } else if (normalizedStatus === 'ongoing') {
+    query.status = { $in: [RIDE_STATUS.SEARCHING, RIDE_STATUS.ACCEPTED, RIDE_STATUS.ONGOING] };
+    andConditions.push({
+      $or: [
+        { scheduledAt: null },
+        { status: RIDE_STATUS.ONGOING },
+        {
+          liveStatus: {
+            $in: [
+              RIDE_LIVE_STATUS.ARRIVING,
+              RIDE_LIVE_STATUS.ARRIVED,
+              RIDE_LIVE_STATUS.STARTED,
+              RIDE_LIVE_STATUS.REACHED_DESTINATION,
+              RIDE_LIVE_STATUS.RETURN_STARTED,
+            ],
+          },
+        },
+      ],
+    });
   }
 
   if (normalizedCategory === 'rides') {
     query.serviceType = 'ride';
-    query.scheduledAt = null;
   } else if (normalizedCategory === 'parcels') {
     query.serviceType = 'parcel';
-    query.scheduledAt = null;
-    query['parcel.isOutstation'] = { $ne: true };
-    query['parcel.deliveryScope'] = { $ne: 'outstation' };
   } else if (normalizedCategory === 'outstation') {
-    query.scheduledAt = null;
-    query.$or = [
-      { serviceType: 'intercity' },
-      {
-        serviceType: 'parcel',
-        $or: [
-          { 'parcel.isOutstation': true },
-          { 'parcel.deliveryScope': 'outstation' },
-        ],
-      },
-    ];
+    andConditions.push({
+      $or: [
+        { serviceType: 'intercity' },
+        {
+          serviceType: 'parcel',
+          $or: [
+            { 'parcel.isOutstation': true },
+            { 'parcel.deliveryScope': 'outstation' },
+          ],
+        },
+      ],
+    });
   } else if (normalizedCategory === 'scheduled') {
     query.scheduledAt = { $ne: null };
+  }
+
+  if (andConditions.length > 0) {
+    query.$and = andConditions;
   }
 
   const counterpartPath = role === 'driver' ? 'userId' : 'driverId';
@@ -1896,6 +2007,8 @@ export const listRideHistoryForIdentity = async ({ role, entityId, limit = 50, p
       'otp',
       'parcel',
       'intercity',
+      'actualDistanceMeters',
+      'outstationSettlement',
       'pricingSnapshot',
       'commissionAmount',
       'driverEarnings',
@@ -1909,6 +2022,8 @@ export const listRideHistoryForIdentity = async ({ role, entityId, limit = 50, p
       'acceptedAt',
       'arrivedAt',
       'startedAt',
+      'reachedDestinationAt',
+      'returnStartedAt',
       'completedAt',
       'feedback',
       'createdAt',
@@ -1954,6 +2069,8 @@ export const listRideHistoryForIdentity = async ({ role, entityId, limit = 50, p
     otp: ride.otp || '',
     parcel: ride.deliveryId?.parcel || ride.parcel || null,
     intercity: ride.intercity || null,
+    actualDistanceMeters: Number(ride.actualDistanceMeters || 0),
+    outstationSettlement: ride.outstationSettlement || null,
     pricingSnapshot: ride.pricingSnapshot || null,
     commissionAmount: ride.commissionAmount,
     driverEarnings: ride.driverEarnings,
@@ -1968,6 +2085,8 @@ export const listRideHistoryForIdentity = async ({ role, entityId, limit = 50, p
     acceptedAt: ride.acceptedAt,
     arrivedAt: ride.arrivedAt,
     startedAt: ride.startedAt,
+    reachedDestinationAt: ride.reachedDestinationAt || null,
+    returnStartedAt: ride.returnStartedAt || null,
     completedAt: ride.completedAt,
     feedback: ride.feedback || null,
     createdAt: ride.createdAt,
@@ -2114,13 +2233,37 @@ const rideStatusConfig = {
     persistedStatus: RIDE_STATUS.ONGOING,
     allowedCurrent: [RIDE_LIVE_STATUS.ACCEPTED, RIDE_LIVE_STATUS.ARRIVING, RIDE_LIVE_STATUS.STARTED],
   },
+  [RIDE_LIVE_STATUS.REACHED_DESTINATION]: {
+    persistedStatus: RIDE_STATUS.ONGOING,
+    allowedCurrent: [RIDE_LIVE_STATUS.STARTED, RIDE_LIVE_STATUS.REACHED_DESTINATION],
+  },
+  [RIDE_LIVE_STATUS.RETURN_STARTED]: {
+    persistedStatus: RIDE_STATUS.ONGOING,
+    allowedCurrent: [
+      RIDE_LIVE_STATUS.REACHED_DESTINATION,
+      RIDE_LIVE_STATUS.STARTED,
+      RIDE_LIVE_STATUS.RETURN_STARTED,
+    ],
+  },
   [RIDE_LIVE_STATUS.ARRIVED]: {
     persistedStatus: RIDE_STATUS.ONGOING,
-    allowedCurrent: [RIDE_LIVE_STATUS.STARTED, RIDE_LIVE_STATUS.ARRIVED],
+    allowedCurrent: [
+      RIDE_LIVE_STATUS.STARTED,
+      RIDE_LIVE_STATUS.REACHED_DESTINATION,
+      RIDE_LIVE_STATUS.RETURN_STARTED,
+      RIDE_LIVE_STATUS.ARRIVED,
+    ],
   },
   [RIDE_LIVE_STATUS.COMPLETED]: {
     persistedStatus: RIDE_STATUS.COMPLETED,
-    allowedCurrent: [RIDE_LIVE_STATUS.STARTED, RIDE_LIVE_STATUS.ARRIVED, RIDE_LIVE_STATUS.ARRIVING, RIDE_LIVE_STATUS.ACCEPTED],
+    allowedCurrent: [
+      RIDE_LIVE_STATUS.STARTED,
+      RIDE_LIVE_STATUS.REACHED_DESTINATION,
+      RIDE_LIVE_STATUS.RETURN_STARTED,
+      RIDE_LIVE_STATUS.ARRIVED,
+      RIDE_LIVE_STATUS.ARRIVING,
+      RIDE_LIVE_STATUS.ACCEPTED,
+    ],
   },
 };
 
@@ -2243,6 +2386,13 @@ export const updateRideLifecycle = async ({ rideId, driverId, nextStatus, paymen
     throw new ApiError(409, 'Start the trip with the rider PIN before completing it');
   }
 
+  if (
+    [RIDE_LIVE_STATUS.REACHED_DESTINATION, RIDE_LIVE_STATUS.RETURN_STARTED].includes(nextStatus) &&
+    !isRoundTripValue(ride.intercity?.tripType)
+  ) {
+    throw new ApiError(400, 'Return leg transitions are only supported for round-trip bookings');
+  }
+
   ride.liveStatus = nextStatus;
   ride.status = config.persistedStatus;
 
@@ -2256,6 +2406,30 @@ export const updateRideLifecycle = async ({ rideId, driverId, nextStatus, paymen
 
   if (nextStatus === RIDE_LIVE_STATUS.STARTED && !ride.startedAt) {
     ride.startedAt = new Date();
+  }
+
+  if (nextStatus === RIDE_LIVE_STATUS.REACHED_DESTINATION && !ride.reachedDestinationAt) {
+    ride.reachedDestinationAt = new Date();
+  }
+
+  if (nextStatus === RIDE_LIVE_STATUS.RETURN_STARTED) {
+    if (!ride.returnStartedAt) {
+      ride.returnStartedAt = new Date();
+    }
+    const dropCoords = ride.dropLocation?.coordinates;
+    const pickupCoords = ride.pickupLocation?.coordinates;
+    if (Array.isArray(dropCoords) && dropCoords.length === 2 && Array.isArray(pickupCoords) && pickupCoords.length === 2) {
+      const returnRoute = await resolveRideRoute({ pickupCoords: dropCoords, dropCoords: pickupCoords }).catch(() => null);
+      if (returnRoute?.polyline) {
+        ride.route = {
+          polyline: returnRoute.polyline,
+          distanceMeters: returnRoute.distanceMeters,
+          durationMinutes: returnRoute.durationMinutes,
+          provider: returnRoute.provider,
+          fetchedAt: returnRoute.fetchedAt,
+        };
+      }
+    }
   }
 
   const normalizedCollectedVia = collectedVia !== undefined && collectedVia !== null
@@ -2295,6 +2469,47 @@ export const updateRideLifecycle = async ({ rideId, driverId, nextStatus, paymen
   if (nextStatus === RIDE_LIVE_STATUS.COMPLETED) {
     ride.completedAt = new Date();
     await applyParcelWaitingCharge(ride);
+
+    if (String(ride.serviceType || '') === 'intercity' && isRoundTripValue(ride.intercity?.tripType)) {
+      const snap = ride.pricingSnapshot || {};
+      const bookedSettlement = ride.outstationSettlement || {};
+      const bookedDays = Math.max(1, Number(bookedSettlement.tripDays || 1));
+      const actualDays = Math.max(bookedDays, computeRoundTripDays(ride.startedAt || ride.scheduledAt || ride.createdAt, ride.completedAt));
+      const daPerDay = Math.max(0, Number(snap.outstation_driver_allowance_per_day || 0));
+      const minKmPerDay = Math.max(0, Number(snap.outstation_min_km_per_day || 0));
+      const perKmRate = Number(snap.outstation_round_trip_price_per_distance || 0) > 0
+        ? Number(snap.outstation_round_trip_price_per_distance)
+        : Math.max(0, Number(snap.outstation_price_per_distance || 0));
+      const bookedBilledKm = Math.max(
+        0,
+        Number(bookedSettlement.billedKm || ((ride.estimatedDistanceMeters || 0) / 1000)),
+      );
+      const actualKm = ride.actualDistanceMeters > 0
+        ? Math.round((ride.actualDistanceMeters / 1000) * 10) / 10
+        : bookedBilledKm;
+      const finalBilledKm = Math.round(Math.max(bookedBilledKm, actualKm, minKmPerDay * actualDays) * 10) / 10;
+      const extraDistanceKm = Math.max(0, Math.round((finalBilledKm - bookedBilledKm) * 10) / 10);
+      const extraDays = Math.max(0, actualDays - bookedDays);
+      const taxFactor = 1 + (Math.max(0, Number(snap.service_tax || 0)) / 100);
+      const extraDistanceFare = Math.round((extraDistanceKm * perKmRate * taxFactor) * 100) / 100;
+      const extraAllowance = Math.round((extraDays * daPerDay * taxFactor) * 100) / 100;
+      const canAdjustFare = !paidOnlineByRider && !ride.subscriptionUsage?.covered && ride.bookingMode !== 'bidding';
+      const extraTotal = canAdjustFare ? Math.round((extraDistanceFare + extraAllowance) * 100) / 100 : 0;
+
+      if (extraTotal > 0) {
+        ride.fare = Math.round((Number(ride.fare || 0) + extraTotal) * 100) / 100;
+        ride.baseFare = Math.round((Number(ride.baseFare || 0) + extraTotal) * 100) / 100;
+      }
+
+      ride.outstationSettlement = {
+        tripDays: actualDays,
+        driverAllowance: Math.round((daPerDay * actualDays) * 100) / 100,
+        actualKm,
+        billedKm: finalBilledKm,
+        extraDistanceKm: canAdjustFare ? extraDistanceKm : 0,
+        extraDistanceFare: canAdjustFare ? extraDistanceFare : 0,
+      };
+    }
   }
 
   await ride.save();
@@ -2417,18 +2632,45 @@ export const updateRideDriverLocation = async ({ rideId, driverId, coordinates, 
     speed: Number.isFinite(Number(speed)) ? Number(speed) : null,
     updatedAt: new Date(),
   };
+
+  const existing = await Ride.findOne({ _id: rideId, driverId })
+    .select('_id liveStatus lastDriverLocation')
+    .lean();
+
+  if (!existing) {
+    throw new ApiError(404, 'Assigned ride not found');
+  }
+
+  let incrementDistanceMeters = 0;
+  if (
+    [RIDE_LIVE_STATUS.STARTED, RIDE_LIVE_STATUS.RETURN_STARTED].includes(existing.liveStatus) &&
+    Array.isArray(existing.lastDriverLocation?.coordinates) &&
+    existing.lastDriverLocation.coordinates.length === 2
+  ) {
+    const delta = haversineDistanceMeters(existing.lastDriverLocation.coordinates, normalizedCoords);
+    if (delta >= 10 && delta <= 5000) {
+      incrementDistanceMeters = Math.round(delta);
+    }
+  }
+
+  const updateOp = {
+    $set: {
+      lastDriverLocation: nextDriverLocation,
+    },
+  };
+  if (incrementDistanceMeters > 0) {
+    updateOp.$inc = { actualDistanceMeters: incrementDistanceMeters };
+  }
+
   const ride = await Ride.findOneAndUpdate(
     { _id: rideId, driverId },
-    {
-      $set: {
-        lastDriverLocation: nextDriverLocation,
-      },
-    },
+    updateOp,
     {
       returnDocument: 'after',
       projection: {
         _id: 1,
         lastDriverLocation: 1,
+        actualDistanceMeters: 1,
       },
     },
   ).lean();

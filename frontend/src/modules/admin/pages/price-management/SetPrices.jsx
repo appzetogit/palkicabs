@@ -102,6 +102,8 @@ const buildSetPriceGroupingSignature = (item = {}) => JSON.stringify({
   outstation_price_per_distance: Number(item.outstation_price_per_distance ?? 0),
   outstation_round_trip_price_per_distance: Number(item.outstation_round_trip_price_per_distance ?? 0),
   outstation_time_price: Number(item.outstation_time_price ?? 0),
+  outstation_min_km_per_day: Number(item.outstation_min_km_per_day ?? 0),
+  outstation_driver_allowance_per_day: Number(item.outstation_driver_allowance_per_day ?? 0),
 });
 
 const collapseAllZonesSetPrices = (items = []) => {
@@ -162,6 +164,8 @@ const NON_NEGATIVE_FORM_FIELDS = new Set([
   'outstation_price_per_distance',
   'outstation_round_trip_price_per_distance',
   'outstation_time_price',
+  'outstation_min_km_per_day',
+  'outstation_driver_allowance_per_day',
   'price_per_seat',
   'shared_price_per_distance',
   'shared_cancel_fee',
@@ -234,6 +238,8 @@ const initialFormState = {
   outstation_price_per_distance: '',
   outstation_round_trip_price_per_distance: '',
   outstation_time_price: '',
+  outstation_min_km_per_day: '',
+  outstation_driver_allowance_per_day: '',
   enable_ride_sharing: false,
   enable_shared_ride: 0,
   price_per_seat: '',
@@ -438,7 +444,9 @@ const SetPrices = ({ mode }) => {
         { name: 'Outstation Base Distance', val: formData.outstation_base_distance },
         { name: 'Outstation One-way Price Per Km', val: formData.outstation_price_per_distance },
         { name: 'Outstation Round-trip Price Per Km', val: formData.outstation_round_trip_price_per_distance },
-        { name: 'Outstation Time Price', val: formData.outstation_time_price }
+        { name: 'Outstation Time Price', val: formData.outstation_time_price },
+        { name: 'Outstation Min Km Per Day', val: formData.outstation_min_km_per_day },
+        { name: 'Outstation Driver Allowance Per Day', val: formData.outstation_driver_allowance_per_day }
       ] : [])
     ];
     for (const field of numericFields) {
@@ -975,12 +983,14 @@ const SetPrices = ({ mode }) => {
                      )}
 
                      {formData.enable_outstation_ride && (
-                        <div className="col-span-1 sm:col-span-2 md:col-span-4 lg:col-span-6 flex gap-2">
-                           <div className="flex-1"><label className={labelClass}>Out. Base</label><input type="number" className={inputClass + " py-1"} value={formData.outstation_base_price} onChange={e => setFormData(p=>({...p, outstation_base_price: e.target.value}))} /></div>
-                           <div className="flex-1"><label className={labelClass}>Out. Dist</label><input type="number" className={inputClass + " py-1"} value={formData.outstation_base_distance} onChange={e => setFormData(p=>({...p, outstation_base_distance: e.target.value}))} /></div>
-                           <div className="flex-1"><label className={labelClass}>One-way ₹/km</label><input type="number" className={inputClass + " py-1"} value={formData.outstation_price_per_distance} onChange={e => setFormData(p=>({...p, outstation_price_per_distance: e.target.value}))} /></div>
-                           <div className="flex-1"><label className={labelClass}>Round-trip ₹/km</label><input type="number" className={inputClass + " py-1"} placeholder="Same as one-way" title="Charged per km on the distance both ways. Leave 0 to use the one-way rate." value={formData.outstation_round_trip_price_per_distance} onChange={e => setFormData(p=>({...p, outstation_round_trip_price_per_distance: e.target.value}))} /></div>
-                           <div className="flex-1"><label className={labelClass}>Out. ₹/min</label><input type="number" className={inputClass + " py-1"} value={formData.outstation_time_price} onChange={e => setFormData(p=>({...p, outstation_time_price: e.target.value}))} /></div>
+                        <div className="col-span-1 sm:col-span-2 md:col-span-4 lg:col-span-6 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+                           <div><label className={labelClass}>Out. Base</label><input type="number" className={inputClass + " py-1"} value={formData.outstation_base_price} onChange={e => setFormData(p=>({...p, outstation_base_price: e.target.value}))} /></div>
+                           <div><label className={labelClass}>Out. Dist</label><input type="number" className={inputClass + " py-1"} value={formData.outstation_base_distance} onChange={e => setFormData(p=>({...p, outstation_base_distance: e.target.value}))} /></div>
+                           <div><label className={labelClass}>One-way ₹/km</label><input type="number" className={inputClass + " py-1"} value={formData.outstation_price_per_distance} onChange={e => setFormData(p=>({...p, outstation_price_per_distance: e.target.value}))} /></div>
+                           <div><label className={labelClass}>Round-trip ₹/km</label><input type="number" className={inputClass + " py-1"} placeholder="Same" title="Charged per km on the distance both ways. Leave 0 to use the one-way rate." value={formData.outstation_round_trip_price_per_distance} onChange={e => setFormData(p=>({...p, outstation_round_trip_price_per_distance: e.target.value}))} /></div>
+                           <div><label className={labelClass}>Out. ₹/min</label><input type="number" className={inputClass + " py-1"} value={formData.outstation_time_price} onChange={e => setFormData(p=>({...p, outstation_time_price: e.target.value}))} /></div>
+                           <div><label className={labelClass}>Min km/day</label><input type="number" className={inputClass + " py-1"} placeholder="e.g. 250" title="Minimum chargeable km per calendar day for outstation round trips." value={formData.outstation_min_km_per_day} onChange={e => setFormData(p=>({...p, outstation_min_km_per_day: clampNonNegativeInput('outstation_min_km_per_day', e.target.value)}))} /></div>
+                           <div><label className={labelClass}>Driver DA/day</label><input type="number" className={inputClass + " py-1"} placeholder="e.g. 300" title="Driver daily allowance per day for outstation round trips." value={formData.outstation_driver_allowance_per_day} onChange={e => setFormData(p=>({...p, outstation_driver_allowance_per_day: clampNonNegativeInput('outstation_driver_allowance_per_day', e.target.value)}))} /></div>
                         </div>
                      )}
                   </div>

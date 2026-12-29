@@ -2147,6 +2147,8 @@ const serializeSetPrice = (item) => ({
   outstation_price_per_distance: item.outstation_price_per_distance ?? 0,
   outstation_round_trip_price_per_distance: item.outstation_round_trip_price_per_distance ?? 0,
   outstation_time_price: item.outstation_time_price ?? 0,
+  outstation_min_km_per_day: item.outstation_min_km_per_day ?? 0,
+  outstation_driver_allowance_per_day: item.outstation_driver_allowance_per_day ?? 0,
   free_waiting_before: item.free_waiting_before,
   free_waiting_after: item.free_waiting_after,
 
@@ -6672,16 +6674,25 @@ const rideDetailFields = (ride) => {
       airportFee: num(ride.trip_category?.airport_fee),
       surgeMultiplier: ride.surge?.multiplier || null,
       platformFee: num(ride.pricingSnapshot?.rider_platform_fee),
+      driverAllowance: num(ride.outstationSettlement?.driverAllowance),
+      tripDays: num(ride.outstationSettlement?.tripDays) || 1,
+      extraDistanceKm: num(ride.outstationSettlement?.extraDistanceKm),
+      extraDistanceFare: num(ride.outstationSettlement?.extraDistanceFare),
+      actualKm: num(ride.actualDistanceMeters) > 0 ? Math.round((num(ride.actualDistanceMeters) / 1000) * 10) / 10 : 0,
       promoCode: ride.promo?.code || '',
       promoDiscount: num(ride.promo?.discount_amount),
       commission: num(ride.commissionAmount),
       driverEarnings: num(ride.driverEarnings),
     },
+    intercity: ride.intercity || null,
+    scheduledAt: ride.scheduledAt || null,
     timeline: {
       requestedAt: ride.createdAt || null,
       acceptedAt: ride.acceptedAt || null,
       arrivedAt: ride.arrivedAt || null,
       startedAt: ride.startedAt || null,
+      reachedDestinationAt: ride.reachedDestinationAt || null,
+      returnStartedAt: ride.returnStartedAt || null,
       completedAt: ride.completedAt || null,
       cancelledAt: ride.cancelledAt || null,
     },
@@ -6704,7 +6715,13 @@ const toAdminRideRow = (ride) => {
     tripStatus = 'COMPLETED';
   } else if (status === RIDE_STATUS.CANCELLED) {
     tripStatus = 'CANCELLED';
-  } else if (status === RIDE_STATUS.ONGOING || liveStatus === RIDE_LIVE_STATUS.STARTED) {
+  } else if (
+    status === RIDE_STATUS.ONGOING ||
+    liveStatus === RIDE_LIVE_STATUS.STARTED ||
+    liveStatus === RIDE_LIVE_STATUS.REACHED_DESTINATION ||
+    liveStatus === RIDE_LIVE_STATUS.RETURN_STARTED ||
+    liveStatus === RIDE_LIVE_STATUS.ARRIVED
+  ) {
     tripStatus = 'ONGOING';
   } else if (status === RIDE_STATUS.ACCEPTED || liveStatus === RIDE_LIVE_STATUS.ACCEPTED || liveStatus === RIDE_LIVE_STATUS.ARRIVING) {
     tripStatus = 'ACCEPTED';
@@ -6765,6 +6782,8 @@ const toAdminDeliveryRow = (ride) => {
   } else if (
     status === RIDE_STATUS.ONGOING ||
     liveStatus === RIDE_LIVE_STATUS.STARTED ||
+    liveStatus === RIDE_LIVE_STATUS.REACHED_DESTINATION ||
+    liveStatus === RIDE_LIVE_STATUS.RETURN_STARTED ||
     liveStatus === RIDE_LIVE_STATUS.ARRIVED
   ) {
     tripStatus = 'ON_TRIP';
@@ -6835,6 +6854,8 @@ const toAdminIntercityTripRow = (ride) => {
   } else if (
     status === RIDE_STATUS.ONGOING ||
     liveStatus === RIDE_LIVE_STATUS.STARTED ||
+    liveStatus === RIDE_LIVE_STATUS.REACHED_DESTINATION ||
+    liveStatus === RIDE_LIVE_STATUS.RETURN_STARTED ||
     liveStatus === RIDE_LIVE_STATUS.ARRIVED
   ) {
     tripStatus = 'ON_TRIP';
@@ -8254,6 +8275,8 @@ export const listSetPrices = async (queryArgs = {}, currentAdmin = null, options
       outstation_price_per_distance: Number(item.outstation_price_per_distance ?? 0),
       outstation_round_trip_price_per_distance: Number(item.outstation_round_trip_price_per_distance ?? 0),
       outstation_time_price: Number(item.outstation_time_price ?? 0),
+      outstation_min_km_per_day: Number(item.outstation_min_km_per_day ?? 0),
+      outstation_driver_allowance_per_day: Number(item.outstation_driver_allowance_per_day ?? 0),
       updatedAt: item.updatedAt,
     };
   });
@@ -8583,6 +8606,8 @@ export const createSetPrice = async (payload, currentAdmin = null) => {
     outstation_price_per_distance: Number(payload.outstation_price_per_distance ?? 0),
     outstation_round_trip_price_per_distance: Number(payload.outstation_round_trip_price_per_distance ?? 0),
     outstation_time_price: Number(payload.outstation_time_price ?? 0),
+    outstation_min_km_per_day: Number(payload.outstation_min_km_per_day ?? 0),
+    outstation_driver_allowance_per_day: Number(payload.outstation_driver_allowance_per_day ?? 0),
     free_waiting_before: Number(payload.free_waiting_before ?? 0),
     free_waiting_after: Number(payload.free_waiting_after ?? 0),
 
@@ -8630,6 +8655,7 @@ export const updateSetPrice = async (id, payload, currentAdmin = null) => {
     'base_price', 'base_distance', 'price_per_distance', 'time_price',
     'waiting_charge', 'outstation_base_price', 'outstation_base_distance',
     'outstation_price_per_distance', 'outstation_round_trip_price_per_distance', 'outstation_time_price',
+    'outstation_min_km_per_day', 'outstation_driver_allowance_per_day',
     'free_waiting_before', 'free_waiting_after',
     'enable_shared_ride', 'enable_ride_sharing', 'price_per_seat',
     'shared_price_per_distance', 'shared_cancel_fee',
@@ -8656,6 +8682,8 @@ export const updateSetPrice = async (id, payload, currentAdmin = null) => {
     'outstation_price_per_distance',
     'outstation_round_trip_price_per_distance',
     'outstation_time_price',
+    'outstation_min_km_per_day',
+    'outstation_driver_allowance_per_day',
     'free_waiting_before',
     'free_waiting_after',
     'price_per_seat',

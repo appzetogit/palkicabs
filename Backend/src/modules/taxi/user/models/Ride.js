@@ -682,10 +682,53 @@ const rideSchema = new mongoose.Schema(
         default: 0,
         min: 0,
       },
+      outstation_price_per_distance: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+      outstation_round_trip_price_per_distance: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+      outstation_time_price: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+      outstation_min_km_per_day: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+      outstation_driver_allowance_per_day: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+      service_tax: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
       resolvedAt: {
         type: Date,
         default: null,
       },
+    },
+    actualDistanceMeters: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    outstationSettlement: {
+      tripDays: { type: Number, default: 1, min: 1 },
+      driverAllowance: { type: Number, default: 0, min: 0 },
+      actualKm: { type: Number, default: 0, min: 0 },
+      billedKm: { type: Number, default: 0, min: 0 },
+      extraDistanceKm: { type: Number, default: 0, min: 0 },
+      extraDistanceFare: { type: Number, default: 0, min: 0 },
     },
     commissionAmount: {
       type: Number,
@@ -780,6 +823,14 @@ const rideSchema = new mongoose.Schema(
       default: null,
     },
     startedAt: {
+      type: Date,
+      default: null,
+    },
+    reachedDestinationAt: {
+      type: Date,
+      default: null,
+    },
+    returnStartedAt: {
       type: Date,
       default: null,
     },

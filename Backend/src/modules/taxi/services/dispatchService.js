@@ -266,6 +266,7 @@ const matchDispatchDrivers = async ({
     vehicleTypeId: ride.vehicleTypeId,
     vehicleTypeIds: dispatchVehicleTypeIds,
     excludeDriverIds,
+    preferReachable: true,
   };
 
   let result = await matchDrivers(ride.pickupLocation.coordinates, {
@@ -680,11 +681,18 @@ export const restartRideDispatchWithLatestFare = async (rideId) => {
   }
 
   const state = getDispatchState(rideId);
-  closeDriverRequestWindow(rideId, [
-    ...state.driverIds,
-    ...state.notifiedDriverIds,
-    ...state.rejectedDriverIds,
-  ]);
+  // Close stale in-app socket cards cleanly, but skip sending a `ride_request_closed`
+  // push because `startDispatchFlow` immediately sends the updated higher-fare
+  // `ride_request` push and FCM ordering between the two is not guaranteed.
+  closeDriverRequestWindow(
+    rideId,
+    [
+      ...state.driverIds,
+      ...state.notifiedDriverIds,
+      ...state.rejectedDriverIds,
+    ],
+    { includePush: false, reason: 'fare-updated' },
+  );
   stopDispatchFlow(rideId, { releaseLease: false });
   await persistDispatchTrackingProgress({ rideId, reset: true }).catch(() => null);
 
@@ -729,19 +737,25 @@ const hasLocalDispatchFlow = (rideId) => {
     dispatchLeaseRefreshTimers.has(key);
 };
 
-const closeDriverRequestWindow = (rideId, driverIds = []) => {
+const closeDriverRequestWindow = (
+  rideId,
+  driverIds = [],
+  { includePush = true, reason = 'search-window-expired' } = {},
+) => {
   const safeDriverIds = [...new Set((Array.isArray(driverIds) ? driverIds : []).map((id) => String(id || '')).filter(Boolean))];
 
   for (const driverId of safeDriverIds) {
     emitToDriver(driverId, 'rideRequestClosed', {
       rideId: String(rideId),
-      reason: 'search-window-expired',
+      reason,
     });
   }
 
   // The socket only reaches a driver whose app is awake; the push is what takes
   // the native card down on a phone sitting in a pocket.
-  sendRideOfferClosedPush(safeDriverIds, rideId);
+  if (includePush) {
+    sendRideOfferClosedPush(safeDriverIds, rideId);
+  }
 };
 
 /// The real, admin-configured vehicle-type name (e.g. "Zi Mini Truck",
@@ -838,6 +852,18 @@ const emitRideRequestToDrivers = async ({
 
   // Sent per driver, not as one multicast: the card shows how far *this*
   // driver is from the pickup, which differs for each of them.
+  const [pickupLng, pickupLat] = Array.isArray(ride.pickupLocation?.coordinates)
+    ? ride.pickupLocation.coordinates
+    : [];
+  const [dropLng, dropLat] = Array.isArray(ride.dropLocation?.coordinates)
+    ? ride.dropLocation.coordinates
+    : [];
+  const tripDistanceKm = formatOfferKm(ride.estimatedDistanceMeters);
+  const resolvedVehicleLabel =
+    vehicleLabel || (ride.serviceType === 'parcel' ? 'Parcel' : 'Ride');
+  const formattedFare = formatOfferFare(ride.fare);
+  const offerRevision = `${formattedFare}:${String(ride.pricingNegotiationMode || 'none')}:${String(ride.bookingMode || 'normal')}`;
+
   for (const driver of targetDrivers) {
     sendPushNotificationToEntities({
       driverIds: [String(driver._id)],
@@ -852,29 +878,46 @@ const emitRideRequestToDrivers = async ({
       data: {
         type: 'ride_request',
         rideId: String(ride._id),
+        driverId: String(driver._id),
         serviceType: ride.serviceType || 'ride',
+        tripType: String(ride.intercity?.tripType || ''),
+        scheduledAt: ride.scheduledAt ? new Date(ride.scheduledAt).toISOString() : '',
+        returnDate: String(ride.intercity?.returnDate || ''),
         userId: String(ride.userId?._id || ride.userId || ''),
         // Everything below is what the native card renders. It has to be
         // drawable with the app killed and no network, so anything missing here
         // simply cannot be shown.
-        fare: formatOfferFare(ride.fare),
+        fare: formattedFare,
+        earnings: formattedFare,
+        offerRevision,
+        paymentMethod: String(ride.paymentMethod || ''),
         riderName: ride.userId?.name || 'Customer',
         riderImage: ride.userId?.profileImage || '',
         pickupAddress: ride.pickupAddress || '',
         dropAddress: ride.dropAddress || '',
+        ...(Number.isFinite(Number(pickupLat)) && Number.isFinite(Number(pickupLng))
+          ? { pickupLat: String(pickupLat), pickupLng: String(pickupLng) }
+          : {}),
+        ...(Number.isFinite(Number(dropLat)) && Number.isFinite(Number(dropLng))
+          ? { dropLat: String(dropLat), dropLng: String(dropLng) }
+          : {}),
         pickupDistanceKm: formatOfferKm(
           distanceBetweenCoordsMeters(
             driver?.location?.coordinates,
             ride.pickupLocation?.coordinates,
           ),
         ),
-        tripDistanceKm: formatOfferKm(ride.estimatedDistanceMeters),
+        tripDistanceKm,
+        distanceKm: tripDistanceKm,
         vehicleIconType: ride.vehicleIconType || '',
         // The real catalog name ("Zi Mini Truck") when the vehicle resolved;
         // falls back to the generic type only if it didn't (e.g. a ride with
         // no vehicleTypeId at all), so the card is never blank.
-        vehicleLabel: vehicleLabel || (ride.serviceType === 'parcel' ? 'Parcel' : 'Ride'),
+        vehicleLabel: resolvedVehicleLabel,
+        vehicleTypeName: resolvedVehicleLabel,
         expiresInSeconds: String(dispatchConfig.retryWindowSeconds),
+        acceptTimeoutSeconds: String(dispatchConfig.retryWindowSeconds),
+        acceptanceDeadlineAt: requestExpiresAt,
       },
     }).catch((error) => {
       console.error('Failed to send driver ride-request push notification', error);
