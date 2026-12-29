@@ -1,3 +1,4 @@
+import { paymentLocked } from '../../services/paymentLock.js';
 import { Router } from 'express';
 import { authenticate } from '../../middlewares/authMiddleware.js';
 import { paymentOrderRateLimit } from '../../middlewares/rateLimitMiddleware.js';
@@ -69,7 +70,7 @@ eventRouter.post('/users/events/bookings/:id/confirm', u, user.confirm);
 eventRouter.post('/users/events/bookings/:id/complete', u, user.complete);
 eventRouter.get('/users/events/bookings/:id/due', u, user.due);
 eventRouter.post('/users/events/bookings/:id/pay/order', u, paymentOrderRateLimit, user.payOrder);
-eventRouter.post('/users/events/bookings/:id/pay/verify', u, paymentOrderRateLimit, user.payVerify);
+eventRouter.post('/users/events/bookings/:id/pay/verify', u, paymentOrderRateLimit, paymentLocked(user.payVerify));
 
 // ---- driver ----------------------------------------------------------------------------------------------
 const d = authenticate(['driver']);

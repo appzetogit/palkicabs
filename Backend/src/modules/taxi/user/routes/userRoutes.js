@@ -1,3 +1,4 @@
+import { paymentLocked } from '../../services/paymentLock.js';
 import { Router } from 'express';
 import {
   getVehicleMapIconImage,
@@ -168,9 +169,9 @@ userRouter.post('/wallet/topup', authenticate(['user']), asyncHandler(topupUserW
 userRouter.post('/wallet/transfer', authenticate(['user']), asyncHandler(transferUserWallet));
 userRouter.post('/wallet/transfer/driver', authenticate(['user']), asyncHandler(transferUserWalletToDriver));
 userRouter.post('/wallet/razorpay/order', authenticate(['user']), paymentOrderRateLimit, asyncHandler(createRazorpayWalletTopupOrder));
-userRouter.post('/wallet/razorpay/verify', authenticate(['user']), asyncHandler(verifyRazorpayWalletTopup));
-userRouter.post('/wallet/razorpay/callback', asyncHandler(handleUserRazorpayWalletTopupCallback));
-userRouter.get('/wallet/razorpay/callback', asyncHandler(handleUserRazorpayWalletTopupCallback));
+userRouter.post('/wallet/razorpay/verify', authenticate(['user']), paymentLocked(asyncHandler(verifyRazorpayWalletTopup)));
+userRouter.post('/wallet/razorpay/callback', paymentLocked(asyncHandler(handleUserRazorpayWalletTopupCallback)));
+userRouter.get('/wallet/razorpay/callback', paymentLocked(asyncHandler(handleUserRazorpayWalletTopupCallback)));
 userRouter.post('/wallet/phonepe/order', authenticate(['user']), paymentOrderRateLimit, asyncHandler(createPhonePeWalletTopupOrder));
 userRouter.get('/wallet/phonepe/status/:merchantTransactionId', authenticate(['user']), asyncHandler(verifyPhonePeWalletTopup));
 // HIDDEN (bus/rental): userRouter.post('/rental-advance/razorpay/order', authenticate(['user']), paymentOrderRateLimit, asyncHandler(createRentalAdvancePaymentOrder));
@@ -194,7 +195,7 @@ userRouter.get('/wallet/phonepe/status/:merchantTransactionId', authenticate(['u
 userRouter.get('/pooling/search', authenticate(['user']), asyncHandler(searchPoolingRoutes));
 userRouter.get('/pooling/routes/:id', authenticate(['user']), asyncHandler(getPoolingRouteDetails));
 userRouter.post('/pooling/bookings/order', authenticate(['user']), paymentOrderRateLimit, asyncHandler(createPoolingBookingOrder));
-userRouter.post('/pooling/bookings/verify', authenticate(['user']), paymentOrderRateLimit, asyncHandler(verifyPoolingBookingPayment));
+userRouter.post('/pooling/bookings/verify', authenticate(['user']), paymentOrderRateLimit, paymentLocked(asyncHandler(verifyPoolingBookingPayment)));
 userRouter.post('/pooling/bookings', authenticate(['user']), asyncHandler(createPoolingBooking));
 userRouter.get('/pooling/bookings', authenticate(['user']), asyncHandler(getMyPoolingBookings));
 userRouter.get('/pooling/bookings/:id', authenticate(['user']), asyncHandler(getMyPoolingBooking));

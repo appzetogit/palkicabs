@@ -2375,7 +2375,7 @@ export const createRazorpayWalletTopupOrder = async (req, res) => {
       amount: amountPaise,
       currency: 'INR',
       receipt,
-      notes: { userId },
+      notes: { userId, purpose: 'user_wallet_topup' },
     },
     keyId,
     keySecret,

@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './modules/taxi/middlewares/errorMiddleware.js';
 import { taxiRouter } from './modules/taxi/routes/index.js';
+import { razorpayWebhook } from './modules/taxi/services/razorpayWebhook.js';
 
 export const createApp = () => {
   const app = express();
@@ -17,7 +18,13 @@ app.use(
     allowedHeaders: ['Content-Type', 'Authorization'],
   })
 );
-  app.use(express.json({ limit: '25mb' }));
+  app.use(express.json({
+    limit: '25mb',
+    // Razorpay signs the exact bytes it sent.
+    verify: (req, _res, buf) => {
+      if (req.originalUrl.includes('/payments/razorpay/webhook')) req.rawBody = buf;
+    },
+  }));
   app.use(express.urlencoded({ extended: true })); 
   // In production nginx already logs every request; here only failures are worth the disk and CPU.
   app.use(env.nodeEnv === 'production'
@@ -34,6 +41,7 @@ app.use(
   });
 
   // Keep both mounts during integration so existing clients using /api or /api/v1 continue to work.
+  app.post(['/api/payments/razorpay/webhook', '/api/v1/payments/razorpay/webhook'], razorpayWebhook);
   app.use('/api', taxiRouter);
   app.use('/api/v1', taxiRouter);
 

@@ -1,3 +1,4 @@
+import { paymentLocked } from '../../services/paymentLock.js';
 import { Router } from 'express';
 import { asyncHandler } from '../../../../utils/asyncHandler.js';
 import { authenticate } from '../../middlewares/authMiddleware.js';
@@ -49,11 +50,11 @@ rideRouter.patch('/:rideId/status', authenticate(['driver']), asyncHandler(updat
 // Parcel handover photos. The delivery cannot start or complete without them.
 rideRouter.post('/:rideId/parcel-proof', authenticate(['driver']), asyncHandler(uploadParcelProof));
 rideRouter.post('/:rideId/complete-payment/razorpay/order', authenticate(['user']), paymentOrderRateLimit, asyncHandler(createRazorpayRideCompletionOrder));
-rideRouter.post('/:rideId/complete-payment/razorpay/verify', authenticate(['user']), asyncHandler(verifyRazorpayRideCompletion));
+rideRouter.post('/:rideId/complete-payment/razorpay/verify', authenticate(['user']), paymentLocked(asyncHandler(verifyRazorpayRideCompletion)));
 rideRouter.post('/:rideId/complete-payment/wallet', authenticate(['user']), asyncHandler(payRideCompletionWithWallet));
 // The rider pays a cash ride's fare online (Razorpay) instead of the driver's UPI.
 rideRouter.post('/:rideId/fare-payment/razorpay/order', authenticate(['user']), paymentOrderRateLimit, asyncHandler(createRazorpayRideFareOrder));
-rideRouter.post('/:rideId/fare-payment/razorpay/verify', authenticate(['user']), asyncHandler(verifyRazorpayRideFare));
+rideRouter.post('/:rideId/fare-payment/razorpay/verify', authenticate(['user']), paymentLocked(asyncHandler(verifyRazorpayRideFare)));
 rideRouter.post('/:rideId/tip/razorpay/order', authenticate(['user']), paymentOrderRateLimit, asyncHandler(createRazorpayRideTipOrder));
-rideRouter.post('/:rideId/tip/razorpay/verify', authenticate(['user']), asyncHandler(verifyRazorpayRideTip));
+rideRouter.post('/:rideId/tip/razorpay/verify', authenticate(['user']), paymentLocked(asyncHandler(verifyRazorpayRideTip)));
 rideRouter.patch('/:rideId/feedback', authenticate(['user']), asyncHandler(submitRideReview));

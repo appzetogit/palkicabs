@@ -1,3 +1,4 @@
+import { paymentLocked } from '../../services/paymentLock.js';
 import { Router } from "express";
 import {
   buySubscription,
@@ -411,11 +412,11 @@ driverRouter.post(
 );
 driverRouter.post(
   "/wallet/top-up/razorpay/callback",
-  asyncHandler(handleDriverRazorpayWalletTopupCallback),
+  paymentLocked(asyncHandler(handleDriverRazorpayWalletTopupCallback)),
 );
 driverRouter.get(
   "/wallet/top-up/razorpay/callback",
-  asyncHandler(handleDriverRazorpayWalletTopupCallback),
+  paymentLocked(asyncHandler(handleDriverRazorpayWalletTopupCallback)),
 );
 driverRouter.post(
     "/wallet/top-up/razorpay/order",
@@ -432,7 +433,7 @@ driverRouter.post(
   driverRouter.post(
     "/wallet/top-up/razorpay/verify",
     authenticate(["driver"]),
-    asyncHandler(verifyDriverWalletTopup),
+    paymentLocked(asyncHandler(verifyDriverWalletTopup)),
   );
   driverRouter.get(
     "/wallet/top-up/phonepe/status/:merchantTransactionId",
