@@ -3,7 +3,8 @@ import { ApiError } from '../../../utils/ApiError.js';
 import { AdminBusinessSetting } from '../admin/models/AdminBusinessSetting.js';
 
 // Only pushsms.aspx matches DLT templates; /api/mt/SendSMS returns 006.
-const SMS_INDIA_HUB_ENDPOINT = 'http://cloud.smsindiahub.in/vendorsms/pushsms.aspx';
+// SMSINDIAHUB_API_URL points at the Cloudflare relay (deploy/cloudflare/sms-relay.js) when the server cannot reach the gateway.
+const SMS_INDIA_HUB_ENDPOINT = process.env.SMSINDIAHUB_API_URL || 'http://cloud.smsindiahub.in/vendorsms/pushsms.aspx';
 // Must match the DLT-approved template word for word (SMSIndiaHub > Manage
 // Template). Override with SMS_INDIA_HUB_DLT_TEMPLATE_TEXT if it is re-approved.
 // Slots, in order: app name, "powered by" name, OTP.

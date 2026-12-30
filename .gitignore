@@ -10,6 +10,5 @@ scratch/
 
 # Private server access notes - never commit
 SERVER_NOTES.md
-.env
-.env.*
 !.env.example
+config.bat
